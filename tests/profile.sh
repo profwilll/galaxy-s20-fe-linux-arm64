@@ -6,10 +6,17 @@ for file in usr/local/bin/{node,r8q-health} usr/{bin/tailscale,sbin/tailscaled};
 done
 test -x "$root/etc/r8q/jobs/canary"
 test -f "$root/etc/ssh/sshd_config.d/00-r8q.conf"
-if [[ -x $root/etc/r8q/jobs/watchdog ]]; then
+if [[ -x $root/etc/r8q/jobs/watchdog || -x $root/etc/r8q/jobs/workspace ]]; then
     test -L "$root/usr/local/bin/codex"
     test -x "$root/opt/clients/node_modules/.bin/codex"
-    test -x "$root/etc/r8q/jobs/burst"
+    if [[ -x $root/etc/r8q/jobs/workspace ]]; then
+        grep -Fxq 'PrivateNetwork=yes' "$root/etc/systemd/system/r8q-job@workspace.service.d/10-lab.conf"
+        test ! -e "$root/etc/r8q/jobs/burst"
+    else
+        test -x "$root/etc/r8q/jobs/burst"
+    fi
+    test -x "$root/usr/local/libexec/r8q-lab-job"
+    test -x "$root/usr/local/libexec/r8q-lab-codex"
     test ! -e "$root/etc/r8q/jobs/offline"
     test ! -e "$root/opt/clients/node_modules/@github"
 elif [[ -e $root/opt/clients ]]; then

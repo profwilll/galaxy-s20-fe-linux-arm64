@@ -8,7 +8,7 @@ key=${1:?lab public key}
 target=${2:?temporary output path}
 mode=${3:-base}
 [[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
-[[ $mode == base || $mode == clients || $mode == watchdog || $mode == native || $mode == python || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]
+[[ $mode == base || $mode == clients || $mode == watchdog || $mode == workspace || $mode == native || $mode == python || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]
 [[ $(wc -l < "$key") -eq 1 ]]
 grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
 dir=$(mktemp -d /work/seed.XXXXXXXX)
@@ -26,7 +26,7 @@ touch "$seed/r8q-lab-profile"
 install -m 0755 /work/r8q-health "$bin/"
 # The tool archives come only from the hash-checked local cache.
 cd /sources
-if [[ $mode == clients || $mode == watchdog ]]; then
+if [[ $mode == clients || $mode == watchdog || $mode == workspace ]]; then
     sha256sum -c /repo/lab/SHA256SUMS
 else
     grep -E ' (tailscale_|node-)' /repo/lab/SHA256SUMS | sha256sum -c -
@@ -85,11 +85,16 @@ if [[ $mode == native ]]; then
 elif [[ $mode == python ]]; then
     python3 /repo/tools/native_packages.py --python --stage "$root/opt/r8q-python"
     install -m 0755 /repo/lab/guest/python-check "$root/opt/r8q-python/"
-elif [[ $mode == clients || $mode == watchdog ]]; then
+elif [[ $mode == clients || $mode == watchdog || $mode == workspace ]]; then
     size=2G
-    if [[ $mode == watchdog ]]; then
+    if [[ $mode != clients ]]; then
         size=1G
         install -Dm 0755 /repo/lab/guest/agent-job "$root/usr/local/libexec/r8q-lab-job"
+    fi
+    if [[ $mode == workspace ]]; then
+        install -m 0755 /repo/lab/guest/workspace "$root/etc/r8q/jobs/workspace"
+        install -Dm 0644 /repo/lab/guest/workspace.conf "$units/r8q-job@workspace.service.d/10-lab.conf"
+    elif [[ $mode == watchdog ]]; then
         install -m 0755 /repo/lab/guest/watchdog "$root/etc/r8q/jobs/watchdog"
         ln -s watchdog "$root/etc/r8q/jobs/burst"
         install -Dm 0644 /repo/lab/guest/watchdog.conf "$units/r8q-job@watchdog.service.d/10-lab.conf"

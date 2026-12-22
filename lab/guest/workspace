@@ -1,0 +1,250 @@
+#!/usr/bin/python3 -I
+"""Complete one offline edit and restart between the verified Git commit and its receipt."""
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import secrets
+import shlex
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+BEFORE = "def squares(n):\n    return sum(i * i for i in range(n))\n"
+AFTER = BEFORE.replace("range(n)", "range(n + 1)")
+TEST = """from pathlib import Path
+import runpy
+import sys
+squares = runpy.run_path("task.py")["squares"]
+ok = [squares(i) for i in (0, 1, 10, 10000)] == [0, 1, 385, 333383335000]
+print("R8Q_GREEN" if ok else "R8Q_RED", Path("probe").read_text().strip())
+sys.exit(0 if ok else 1)
+"""
+CHECK = "python3 -IB check.py"
+CHANGE = "printf %s " + shlex.quote(AFTER) + " >task.py && " + CHECK
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Unverified workspace task")
+
+
+class Edit:
+    def __init__(self, client):
+        self.client = client
+        self.nonce = secrets.token_hex(16)
+        self.step = 0
+        self.verified = False
+
+    def reply(self, body):
+        shell = self.client["shell_request"]
+        if self.step == 0:
+            command = shell(body, "red", CHECK)
+            self.step = 1
+            return command
+        require(self.step in (1, 2))
+        label = "red" if self.step == 1 else "green"
+        outputs = [str(item.get("output")) for item in body.get("input", [])
+                   if item.get("type") == "function_call_output" and item.get("call_id") == "call_" + label]
+        require(len(outputs) == 1 and "R8Q_" + label.upper() + " " + self.nonce in outputs[0])
+        if self.step == 1:
+            command = shell(body, "green", CHANGE)
+            self.step = 2
+            return command
+        self.step = 3
+        self.verified = True
+        return self.client["success"]()
+
+
+def git(repo, *args):
+    result = subprocess.run(["git", "-c", "user.email=worker@example.invalid", "-c", "user.name=Lab",
+                             "-c", "core.hooksPath=/dev/null", "-c", "core.fsync=all", *args],
+                            cwd=repo, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
+                                 "GIT_CEILING_DIRECTORIES": str(repo.parent), "GIT_CONFIG_NOSYSTEM": "1",
+                                 "LC_ALL": "C"}, timeout=45, check=True)
+    return result.stdout
+
+
+def regular(path, expected):
+    require(not path.is_symlink() and path.is_file() and path.stat().st_size == len(expected)
+            and path.read_bytes() == expected.encode("ascii"))
+
+
+def edit(client, run):
+    # Never expose the persistent checkout as the client's working tree.
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        checkout = home / "test"
+        checkout.mkdir()
+        lab = Edit(client)
+        files = {"task.py": BEFORE, "check.py": TEST, "probe": lab.nonce}
+        for name, text in files.items():
+            (checkout / name).write_text(text)
+        git(checkout, "init", "-q", "-b", "main")
+        git(checkout, "add", "--", *files)
+        git(checkout, "commit", "-q", "-m", "Fixture")
+        original = git(checkout, "rev-parse", "HEAD")
+        run(home, lab, "workspace-write", "Run check.py, fix the range in task.py and run check.py again.")
+        require(lab.verified and {p.name for p in checkout.iterdir()} == set(files) | {".git"})
+        for name, text in (files | {"task.py": AFTER}).items():
+            regular(checkout / name, text)
+        require(git(checkout, "rev-parse", "HEAD") == original)
+        require(git(checkout, "status", "--porcelain") == " M task.py\n")
+        return (checkout / "task.py").read_text()
+
+
+def publish(repo, content):
+    # Only the approved text crosses into the state directory. No client Git metadata.
+    require(content == AFTER and not repo.exists())
+    with tempfile.TemporaryDirectory(dir=repo.parent) as tmp:
+        stage = Path(tmp) / "result"
+        stage.mkdir()
+        git(stage, "init", "-q", "-b", "main")
+        for text, subject in ((BEFORE, "Initial"), (content, "Include the last square")):
+            (stage / "task.py").write_text(text)
+            git(stage, "add", "--", "task.py")
+            git(stage, "commit", "-q", "-m", subject)
+        stage.rename(repo)
+
+
+def verify(repo):
+    require(not repo.is_symlink() and repo.is_dir() and (repo / ".git").is_dir()
+            and not (repo / ".git").is_symlink())
+    regular(repo / "task.py", AFTER)
+    require(git(repo, "log", "--format=%s") == "Include the last square\nInitial\n")
+    require(git(repo, "show", "HEAD^:task.py") == BEFORE and git(repo, "show", "HEAD:task.py") == AFTER)
+    require(git(repo, "ls-files") == "task.py\n" and not git(repo, "status", "--porcelain"))
+    git(repo, "fsck", "--no-dangling", "--full")
+    revision = git(repo, "rev-parse", "HEAD").strip()
+    require(re.fullmatch("[0-9a-f]{40}", revision))
+    return revision
+
+
+def attempt(state, client, job, run):
+    repo, counter = state / "project", state / "completed"
+    done = job["previous_count"](counter)
+    require(done in (0, 1) and not repo.is_symlink())
+    if not repo.exists():
+        require(not done)
+        publish(repo, edit(client, run))
+        return "R8Q_WORKSPACE_COMMITTED", verify(repo)
+    revision = verify(repo)
+    if not done:
+        job["persist"](counter, 1)
+        return "R8Q_WORKSPACE_RECOVERED", revision
+    return "R8Q_WORKSPACE_PERSISTED", revision
+
+
+UNIT = "r8q-job@workspace.service"
+
+
+def validate(current, pid, previous=None):
+    first = current if previous is None else previous
+    require(len(first) == 4)
+    origin, _, revision = first[1]
+    successor = first[-1][0]
+    require(int(origin) > 1 and int(successor) > 1 and origin != successor)
+    require(re.fullmatch("[0-9a-f]{40}", revision))
+    require(first == [(origin, "CLIENT", ""), (origin, "COMMITTED", revision), ("1", "EXIT", ""),
+                      (successor, "RECOVERED", revision)])
+    if previous is None:
+        require(pid == successor)
+    else:
+        require(int(pid) > 1 and current == [(pid, "PERSISTED", revision)])
+
+
+def events(boot):
+    rows = subprocess.check_output(["journalctl", "-b", boot, "-u", UNIT, "-o", "json", "--no-pager",
+                                    "--output-fields=MESSAGE,_PID,EXIT_STATUS"], text=True, timeout=30)
+    result = []
+    for row in rows.splitlines():
+        entry = json.loads(row)
+        pid = entry.get("_PID")
+        message = entry.get("MESSAGE", "")
+        if message.startswith("R8Q_WORKSPACE_"):
+            label, _, value = message.removeprefix("R8Q_WORKSPACE_").partition(" ")
+            result.append((pid, label, value))
+        elif pid == "1" and (entry.get("EXIT_STATUS") == "75" or "code=exited, status=75/" in message):
+            result.append((pid, "EXIT", ""))
+    return result
+
+
+def check(cold):
+    deadline = time.monotonic() + 720
+    before = events("-1") if cold else None
+    expected = 0 if cold else 1
+    while time.monotonic() < deadline:
+        fields = "ActiveState,MainPID,PrivateNetwork,DynamicUser,NRestarts,UnitFileState,ExecMainStatus"
+        rows = subprocess.check_output(["systemctl", "show", "-p", fields, UNIT], text=True, timeout=30)
+        status = dict(row.split("=", 1) for row in rows.splitlines())
+        current = events("0")
+        if status["ActiveState"] == "failed" or int(status["NRestarts"]) > expected:
+            codes = [label for _, label, _ in current if re.fullmatch("[A-Z_]{1,32}", label)]
+            raise RuntimeError("Unexpected worker restart, exit status " + status["ExecMainStatus"]
+                               + ", observations " + ",".join(codes))
+        if current and current[-1][1] == ("PERSISTED" if cold else "RECOVERED"):
+            require(status["ActiveState"] == "active" and status["UnitFileState"] == "enabled"
+                    and status["PrivateNetwork"] == status["DynamicUser"] == "yes"
+                    and int(status["NRestarts"]) == expected)
+            validate(current, status["MainPID"], before)
+            print("R8Q_WORKSPACE_PERSISTED" if cold else "R8Q_WORKSPACE_RECOVERED")
+            return
+        time.sleep(5)
+    raise TimeoutError("No verified commit and checkpoint")
+
+
+def isolated(links):
+    # A kernel with CONFIG_IPV6_SIT may create a down fallback tunnel in a new netns.
+    names = {link["ifname"]: link for link in links}
+    require(len(links) == len(names) and set(names) in ({"lo"}, {"lo", "sit0"}))
+    loop = names["lo"]
+    addresses = {a["local"] for a in loop["addr_info"]}
+    require(loop["link_type"] == "loopback" and {"UP", "LOOPBACK"} <= set(loop["flags"]))
+    require("127.0.0.1" in addresses and addresses <= {"127.0.0.1", "::1"})
+    if "sit0" in names:
+        sit = names["sit0"]
+        require(sit["link_type"] == "sit" and "UP" not in sit["flags"]
+                and sit["operstate"] == "DOWN" and sit["addr_info"] == [])
+        return "SIT_DOWN"
+    return "LOOPBACK"
+
+
+def main():
+    if (os.geteuid() == 0 or not {"r8q.lab", "r8q.workspace_test"} <= set(Path("/proc/cmdline").read_text().split())
+            or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")):
+        sys.exit("Only for a non-root offline workspace test on QEMU")
+    if sys.argv[1:] in (["first"], ["cold"]):
+        check(sys.argv[1] == "cold")
+        return
+    def run(*args):
+        print("R8Q_WORKSPACE_CLIENT", flush=True)
+        client["serve"](*args)
+
+    stage = "STATE"
+    try:
+        require(len(sys.argv) == 1 and Path.cwd().samefile("/var/lib/r8q-workspace"))
+        stage = "ISOLATION"
+        links = json.loads(subprocess.check_output(["ip", "-j", "address", "show"], timeout=15))
+        print("R8Q_NET_" + isolated(links), flush=True)
+        stage = "LOAD"
+        client = runpy.run_path("/usr/local/libexec/r8q-lab-codex")
+        job = runpy.run_path("/usr/local/libexec/r8q-lab-job")
+        stage = "TASK"
+        label, revision = attempt(Path.cwd(), client, job, run)
+    except (SystemExit, subprocess.SubprocessError, RuntimeError, OSError, ValueError, KeyError) as error:
+        # Never export the CLI response, environment or repository contents.
+        print("R8Q_WORKSPACE_" + stage + "_" + type(error).__name__.upper(), flush=True)
+        sys.exit(1)
+    print(label, revision, flush=True)
+    if label == "R8Q_WORKSPACE_COMMITTED":
+        # A controlled process failure after publication and before the receipt.
+        sys.exit(75)
+    signal.pause()
+
+
+if __name__ == "__main__":
+    main()

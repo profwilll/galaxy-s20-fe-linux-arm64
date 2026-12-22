@@ -50,6 +50,13 @@ ficam fora do escopo.
   A CLI executou uma ferramenta e leu um valor aleatório. O provedor
   local simulado conferiu o resultado. A integração com um modelo
   remoto e o uso prolongado no Galaxy permanecem pendentes.
+- Em outro [teste isolado](lab.md#recover-an-edited-git-project-before-marking-work-complete),
+  o Codex executou um teste que falhava, alterou um script Python em
+  um repositório descartável e obteve o resultado correto. A correção
+  foi pré-definida pelo simulador. O serviço falhou de propósito depois
+  do commit local e antes de registrar a conclusão. O processo seguinte
+  reconheceu a revisão e concluiu a tarefa sem repeti-la. A revisão e o
+  contador persistiram depois de desligar e iniciar a VM.
 - O [supervisor](lab.md#recover-a-stalled-agent-and-bound-repeated-failures)
   reiniciou um processo travado e limitou outro serviço que falhava
   repetidamente. Ao encher um volume isolado de 1 MiB, o teste preservou
@@ -121,8 +128,9 @@ e [instalação do Debian virtual](lab.md). Os testes com os clientes de
 desenvolvimento exigem também Node 22 e npm 10 no computador.
 Após `make rootfs`, use `make vm-clients MINUTES=60` para acompanhar uma
 hora de execução. Com o kernel de placa já compilado, use
-`make vm-board-clients MINUTES=60`. Os alvos opcionais `make vm-watchdog`,
-`make vm-native` e `make vm-python` usam a mesma base descartável.
+`make vm-board-clients MINUTES=60`. Os alvos opcionais `make vm-workspace`,
+`make vm-watchdog`, `make vm-native` e `make vm-python` usam cópias
+descartáveis da mesma base.
 O [guia de medição](lab.md#summarize-one-complete-observation)
 explica como guardar o registro local e obter um resumo sem copiar sua saída
 completa.

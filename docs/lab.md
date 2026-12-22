@@ -251,6 +251,53 @@ timeouts sized for its tasks. A service watchdog depends on a working
 kernel and PID 1. This test never opens a hardware watchdog or changes
 the workstation's service manager.
 
+## Recover an edited Git project before marking work complete
+
+After `make rootfs`, `make board-kernel` and the client prerequisites,
+run `make vm-workspace`. It uses its own copy of the guest and two
+separate QEMU launches. No workstation checkout, account or private key
+is supplied to the worker.
+
+1. A [systemd service override](../lab/guest/workspace.conf) places the
+   dynamic worker in a [private network namespace](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html).
+   Only loopback may be up. The guest kernel can create a
+   [fallback IPv6 tunnel](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/net/ipv6/sit.c#L1832-L1858)
+   in each [network namespace](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/include/linux/netdevice.h#L732-L751).
+   The worker accepts this optional `sit0` only with the expected link
+   type, down state and no assigned addresses. It refuses other interfaces.
+   The CLI connects to the same [local provider](../lab/guest/codex-offline) as the read-only test.
+   This job selects [workspace-write](https://developers.openai.com/codex/config-reference/)
+   for a fresh test checkout. Tool network access is disabled and the
+   config excludes `/tmp` and `TMPDIR` as extra writable roots.
+2. The [task](../lab/guest/workspace) has an off-by-one error in a sum
+   of squares. A scripted provider asks the real Codex CLI to execute
+   a failing Python test. It requires the result with the matching
+   function call ID and a fresh random value before sending a second
+   command. That command edits `task.py` and runs the test again.
+   The provider requires the passing result for the second call. This
+   is a deterministic tool test. No model chooses the correction.
+3. The supervisor checks the exact files, original commit and working
+   tree status. Only the expected text is copied into a separate project.
+   The supervisor makes a baseline commit and one correction, verifies
+   both versions and runs `git fsck`. It deliberately returns 75
+   **after publishing the local directory and before writing the
+   completion counter**. There is no Git remote.
+4. systemd restarts the worker. It verifies the existing two commits,
+   records one completion and stays active. The operator must observe
+   one client invocation, two different worker PIDs, the exit status,
+   one restart and the same Git revision before and after the failure.
+5. A new QEMU process boots from the same disk. The worker checks the
+   existing counter and project. The operator compares the revision
+   to the previous boot journal and requires zero restarts on this boot.
+   Both launches must shut down cleanly and pass ext4 checks.
+
+Look for `R8Q_WORKSPACE_RECOVERED`, `R8Q_WORKSPACE_PERSISTED` and
+`R8Q_WORKSPACE_ACCEPTED`. This covers one controlled process failure
+with a known, local result. The separate [abrupt stop](#abrupt-guest-stop-during-a-database-update)
+test covers an unexpected VM exit. A production job needs durable task
+identities, independent output validation and reconciliation of remote
+side effects before retrying.
+
 ## Test native development packages offline
 
 Start with the pinned builder, `make kernel`, `make board-kernel` and

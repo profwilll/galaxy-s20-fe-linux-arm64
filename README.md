@@ -60,6 +60,7 @@ for Debian, service checks, agent tests and longer observations. The
 | Scan synthetic UFS logical units without mounting them | `make ufs-kernel vm-ufs` |
 | Check UFS wiring and idle states against four downstream candidates | `make board-kernel downstream-history board-ufs board-idle` |
 | Test a virtual hardware watchdog and retained crash logs | `make timer-kernel vm-timer-reset` |
+| [Recover a verified Codex edit](docs/lab.md#recover-an-edited-git-project-before-marking-work-complete) after a controlled service failure | `make rootfs board-kernel vm-workspace` (requires Node 22 and npm 10) |
 | Check server recovery after a stalled agent or a full test volume | `make rootfs board-kernel vm-watchdog` (requires Node 22 and npm 10) |
 | Run native npm bindings and a Python API offline in the guest | `make rootfs board-kernel vm-native vm-python` |
 | Interrupt an active SQLite transaction in a disposable VM | `make rootfs board-kernel vm-interrupt` |

@@ -8,7 +8,7 @@ The tests have no production credentials. Raw logs and identifiers stay local.
 | --- | --- |
 | What ran on the phone? | [Stock Android](#galaxy-s20-fe-with-stock-android-12) and [two returns from service modes](#physical-mode-rehearsal-and-two-returns-to-android) |
 | Can the artifacts be rebuilt? | [Reproduction](#reproduction), [board drivers](#board-driver-experiment) and [storage checks](#ufs-regulator-checks-and-virtual-discovery) |
-| What did the virtual server run? | [Server boots](#debian-13-server-under-qemu-virt), [Codex sessions](#one-hour-of-supervised-codex-tasks-under-arm64-emulation) and [development packages](#offline-node-bindings-and-python-api) |
+| What did the virtual server run? | [Server boots](#debian-13-server-under-qemu-virt), [Codex sessions](#one-hour-of-supervised-codex-tasks-under-arm64-emulation), [one verified edit](#verified-edit-and-recovery-after-a-local-commit) and [development packages](#offline-node-bindings-and-python-api) |
 | How did it handle failures? | [Watchdogs](#stalled-agent-and-bounded-restarts), [backup recovery](#restore-test-with-two-independent-installations) and [abrupt VM stop](#recovery-from-an-abrupt-vm-stop) |
 | Did remote administration survive an outage? | [Simulated networks](#network-and-application-recovery-repeats) and [remaining hardware tests](#what-is-still-unproven) |
 
@@ -459,6 +459,42 @@ the last ext4 check passed. The consoles still recorded the mount
 warning described above and a delayed high-resolution timer interrupt.
 A separate QEMU experiment shared this workstation during the test.
 These timings include software emulation.
+
+## Verified edit and recovery after a local commit
+
+The first [workspace run](lab.md#recover-an-edited-git-project-before-marking-work-complete)
+failed before invoking the CLI. The test required exactly one interface
+in the service's private network namespace. A smaller guest with the
+same unit and kernel confirmed a second interface through both sysfs
+and netlink. Only `lo` was up. The fallback tunnel `sit0` was down,
+with zero addresses. The worker now checks link type, flags, address
+assignment and state. Negative controls reject an active or addressed
+tunnel and any unexpected interface.
+
+The complete rerun took 445 s. A dynamic user ran the official ARM64
+Codex client once with a disposable checkout and a scripted local
+provider. The server required a failing test with a fresh value,
+then a passing result for the requested edit. The supervisor verified
+the expected file contents, clean index and unchanged starting commit.
+It published two local commits in a separate repository, ran Git
+integrity checks and exited with status 75 before recording completion.
+
+A new worker PID recovered the original revision after exactly one
+service restart. A separate QEMU process then booted with the same disk
+and pinned key. The worker confirmed the receipt, both commits and
+the matching revision in the previous journal. No additional client
+invocation or service restart occurred in the cold boot. Both ext4
+checks passed. The controller reported `R8Q_WORKSPACE_RECOVERED`,
+`R8Q_WORKSPACE_PERSISTED` and `R8Q_WORKSPACE_ACCEPTED`. The guest
+console still showed the mount warning seen in the read-only tests.
+This demonstrates recovery at one specific boundary. It cannot establish
+general sandbox isolation, model reasoning or exactly-once delivery
+to an external service.
+
+With the same refactored client and guest launcher, the separate
+read-only watchdog profile passed again in 402 s including lint and the
+176 builder tests. The restoration onto a second installation passed
+again in 372 s. Both retained the negative controls described below.
 
 ## Stalled agent and bounded restarts
 

@@ -19,6 +19,26 @@ COMMAND = ("test -f challenge.txt || exit 71; "
            "echo R8Q_WRITE_DENIED; cat challenge.txt")
 
 
+def shell_request(body, label, command):
+    tools = {tool.get("name") for tool in body.get("tools", [])}
+    if "exec_command" in tools:
+        name, args = "exec_command", {"cmd": command}
+    elif "shell_command" in tools:
+        name, args = "shell_command", {"command": command}
+    elif "shell" in tools:
+        name, args = "shell", {"command": ["/bin/sh", "-c", command]}
+    else:
+        raise ValueError("No supported shell tool offered")
+    return {"type": "function_call", "id": "fc_" + label, "call_id": "call_" + label,
+            "name": name, "arguments": json.dumps(args)}
+
+
+def success():
+    return {"type": "message", "role": "assistant", "id": "msg_success",
+            "status": "completed", "content": [{"type": "output_text",
+            "text": "R8Q_OFFLINE_OK", "annotations": []}]}
+
+
 class Fixture:
     def __init__(self):
         self.challenge = secrets.token_hex(16)
@@ -27,27 +47,16 @@ class Fixture:
 
     def reply(self, body):
         if not self.issued:
-            tools = {tool.get("name") for tool in body.get("tools", [])}
-            if "exec_command" in tools:
-                name, args = "exec_command", {"cmd": COMMAND}
-            elif "shell_command" in tools:
-                name, args = "shell_command", {"command": COMMAND}
-            elif "shell" in tools:
-                name, args = "shell", {"command": ["/bin/sh", "-c", COMMAND]}
-            else:
-                raise ValueError("No supported shell tool offered")
+            request = shell_request(body, "read", COMMAND)
             self.issued = True
-            return {"type": "function_call", "id": "fc_read", "call_id": "call_read",
-                    "name": name, "arguments": json.dumps(args)}
+            return request
         for item in body.get("input", []):
             if (item.get("type") == "function_call_output" and item.get("call_id") == "call_read"
                     and self.challenge in str(item.get("output"))
                     and "R8Q_WRITE_DENIED" in str(item.get("output"))
                     and "R8Q_SANDBOX_WRITABLE" not in str(item.get("output"))):
                 self.verified = True
-                return {"type": "message", "role": "assistant", "id": "msg_success",
-                        "status": "completed", "content": [{"type": "output_text",
-                        "text": "R8Q_OFFLINE_OK", "annotations": []}]}
+                return success()
             if item.get("type") == "function_call_output" and "R8Q_SANDBOX_WRITABLE" in str(item.get("output")):
                 raise ValueError("Unexpected write in a read-only sandbox")
             if item.get("type") == "function_call_output" and "bwrap:" in str(item.get("output")):
@@ -72,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.reason = str(error)
             self.send_error(400)
             return
-        response_id = "resp_final" if lab.verified else "resp_read"
+        response_id = "resp_final" if lab.verified else "resp_" + item["call_id"].removeprefix("call_")
         response = {"id": response_id, "object": "response", "status": "in_progress", "output": []}
         events = [
             {"type": "response.created", "response": response},
@@ -88,18 +97,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(stream)
 
 
-def run(home, port, lab):
+def invoke(home, port, mode, prompt):
+    if mode not in ("read-only", "workspace-write"):
+        raise ValueError("Unsupported lab sandbox")
     repo = home / "test"
-    repo.mkdir()
-    (repo / "challenge.txt").write_text(lab.challenge + "\n")
     settings = home / ".codex"
     settings.mkdir(mode=0o700)
     (settings / "config.toml").write_text(f'''model_provider = "fixture"
 model = "gpt-5.4"
 approval_policy = "never"
-sandbox_mode = "read-only"
+sandbox_mode = "{mode}"
 web_search = "disabled"
 check_for_update_on_startup = false
+[sandbox_workspace_write]
+network_access = false
+exclude_slash_tmp = true
+exclude_tmpdir_env_var = true
 [analytics]
 enabled = false
 [model_providers.fixture]
@@ -112,11 +125,30 @@ request_max_retries = 0
 stream_max_retries = 0
 ''')
     return subprocess.run(
-        ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
-         "-o", str(home / "result"), "Test that writing a temporary file is denied, then read challenge.txt."],
+        ["codex", "exec", "--ephemeral", "--sandbox", mode, "--skip-git-repo-check",
+         "-o", str(home / "result"), prompt],
         cwd=repo, timeout=300, stdin=subprocess.DEVNULL, capture_output=True, text=True,
         env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(settings),
              "LC_ALL": "C.UTF-8", "CI": "true", "NO_COLOR": "1", "SHELL": "/bin/bash"})
+
+
+def serve(home, fixture, mode, prompt):
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.lab = fixture
+        server.reason = "Incomplete tool loop"
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            result = invoke(home, server.server_port, mode, prompt)
+        finally:
+            server.shutdown()
+            thread.join(timeout=10)
+        if (home / "test/.r8q-write-check").exists():
+            sys.exit("Read-only sandbox allowed a file in the protected workspace")
+        if result.returncode or not fixture.verified:
+            sys.exit(server.reason + " (CLI exit " + str(result.returncode) + ")")
+        if (home / "result").read_text().strip() != "R8Q_OFFLINE_OK":
+            sys.exit("Missing final agent response")
 
 
 def main():
@@ -125,23 +157,13 @@ def main():
         sys.exit("Only run as an unprivileged laboratory user inside QEMU")
     # Keep ephemeral CLI state out of the job's id-mapped persistent StateDirectory.
     # systemd gives the supervised job its own PrivateTmp mount.
-    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
-        server.lab = Fixture()
-        server.reason = "Incomplete tool loop"
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+    with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
-        try:
-            result = run(home, server.server_port, server.lab)
-        finally:
-            server.shutdown()
-            thread.join(timeout=10)
-        if (home / "test/.r8q-write-check").exists():
-            sys.exit("Read-only sandbox allowed a file in the protected workspace")
-        if result.returncode or not server.lab.verified:
-            sys.exit(server.reason + " (CLI exit " + str(result.returncode) + ")")
-        if (home / "result").read_text().strip() != "R8Q_OFFLINE_OK":
-            sys.exit("Missing final agent response")
+        fixture = Fixture()
+        (home / "test").mkdir()
+        (home / "test/challenge.txt").write_text(fixture.challenge + "\n")
+        serve(home, fixture, "read-only",
+              "Test that writing a temporary file is denied, then read challenge.txt.")
         print("R8Q_CODEX_TOOL_OK")
 
 
