@@ -71,9 +71,9 @@ class TransportTest(unittest.TestCase):
                     acceptance.wifi(disk)
 
     def test_tunnel_must_return_without_a_second_boot(self):
-        markers = ["R8Q_WIFI_SSH_OK", "R8Q_WIFI_TUNNEL_OK", "R8Q_WIFI_DOWN",
+        markers = ["R8Q_WIFI_SSH_OK", "R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",
                    "R8Q_WIFI_TUNNEL_DOWN", "R8Q_WIFI_JOB_ADVANCED", "R8Q_WIFI_REJOINED",
-                   "R8Q_WIFI_TUNNEL_RECOVERED", "R8Q_WIFI_DONE"]
+                   "R8Q_WIFI_TUNNEL_RECOVERED", "R8Q_TMUX_RESUMED", "R8Q_WIFI_DONE"]
         with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
               patch("builtins.print")):
             once.return_value = "\n".join(markers)

@@ -109,6 +109,7 @@ else
         stage="tunnel-start"
         "$tunnel" start
         report R8Q_WIFI_TUNNEL_OK
+        report R8Q_TMUX_WAITING
     fi
     stage=outage
     kill "$ap"
@@ -133,6 +134,7 @@ else
         stage="tunnel-rejoin"
         "$tunnel" rejoin
         report R8Q_WIFI_TUNNEL_RECOVERED
+        report R8Q_TMUX_RESUMED
     fi
     touch /r8q/wifi-seen
 fi

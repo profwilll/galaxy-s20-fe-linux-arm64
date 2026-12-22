@@ -399,16 +399,22 @@ and no default route. Keep this profile in QEMU.
   identity. They enroll with the local controller once. The lab compares
   their node IDs with the peer views, checks both routes over TUN and
   requires a pinned OpenSSH command through the tunnel.
+- Before the outage an SSH client starts a detached tmux session as
+  `operator`. A shell in a pane records its PID and waits for input.
+  The SSH client exits and the host requires `R8Q_TMUX_WAITING`.
 - When the access point stops, the observer must lose access to both
   addresses. The canary must complete another task while the station
   remains disconnected. The observer then checks direct SSH and SSH
   over Tailscale after automatic reassociation. The server's daemon PID
   and the pair of node IDs must match the earlier observations.
+- A new SSH client on the tunnel sends input to that pane. The waiting
+  shell must acknowledge it with its original PID (`R8Q_TMUX_RESUMED`).
+  A missing session, early acknowledgment or new PID fails the test.
 - The host checks marker order, shutdown and disk state. Expect
   `R8Q_WIFI_TAILNET_ACCEPTED`. The disposable disk and lab identities
   are discarded. The separate Wi-Fi profile covers the cold start.
 
-The test establishes a new SSH connection after reconnection. It does not
-measure session survival, public Internet routing, NAT traversal, mobile
-power saving, ACLs or real tailnet enrollment. The test controller must
-never be exposed to another network.
+This exercises tmux continuity across **separate** SSH connections.
+Survival of an open TCP connection, public Internet routing, NAT traversal,
+mobile power saving, ACLs and real tailnet enrollment remain untested.
+Never expose the test controller to another network.

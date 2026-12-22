@@ -49,11 +49,19 @@ if [ "$managed" = no ]; then
     sleep 2
     kill -0 "$pid"
 fi
+case "${2:-}" in
+    '') session=: ;;
+    start|rejoin)
+        [ "$managed" = yes ] && [ "$dev" = tailscale0 ] || exit 1
+        session="/usr/local/libexec/r8q-lab-session $2"
+        ;;
+    *) exit 1 ;;
+esac
 # id must run at the SSH endpoint.
 # shellcheck disable=SC2016
 timeout 120 ip netns exec observer ssh -n -T -F /dev/null -i "$dir/client" -o IdentitiesOnly=yes \
     -o BatchMode=yes -o ConnectionAttempts=5 -o ConnectTimeout=20 -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile="$dir/known" -o GlobalKnownHostsFile=/dev/null "operator@$addr" \
-    'test "$(id -u)" -ne 0 && /usr/local/bin/r8q-health --check' >"$dir/sample"
+    'test "$(id -u)" -ne 0 && '"$session"' && /usr/local/bin/r8q-health --check' >"$dir/sample"
 grep -Fq '"verified_bytes":4194304' "$dir/sample"
 grep -Fq '"arch":"aarch64"' "$dir/sample"

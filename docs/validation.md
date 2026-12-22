@@ -320,6 +320,12 @@ kept its PID and both Tailscale node IDs persisted without another login.
 The result was `R8Q_WIFI_TAILNET_ACCEPTED`. The wireless link, controller,
 relay, clients and addresses were entirely local to the VM.
 
+A further 339-second run added a tmux pane to the combined test.
+`R8Q_TMUX_WAITING` preceded loss of both routes. A new SSH connection
+through the recovered tunnel delivered input to the original process.
+The PID check passed with `R8Q_TMUX_RESUMED`, then the machine shut
+down and the disk check passed. No reconnect logic ran inside the pane.
+
 ## What is still unproven
 
 There has been no native phone boot, hardware charger or thermal-control

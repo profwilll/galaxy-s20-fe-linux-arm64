@@ -86,7 +86,7 @@ for _ in $(seq 1 25); do
        ip route get 100.64.0.2 | grep -Fq ' dev tailscale0 ' &&
        ip -n observer route get 100.64.0.1 | grep -Fq ' dev tailscale0 ' &&
        ip netns exec observer ping -n -q -w 10 -c 2 100.64.0.1; then
-        /usr/local/libexec/r8q-lab-peer 100.64.0.1
+        /usr/local/libexec/r8q-lab-peer 100.64.0.1 "$1"
         exit 0
     fi
     sleep 2

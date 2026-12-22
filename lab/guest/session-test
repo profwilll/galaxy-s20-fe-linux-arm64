@@ -1,0 +1,42 @@
+#!/bin/sh
+# Prove continuity of the same tmux pane across separate SSH sessions.
+set -eu
+[ "$(id -un)" = operator ] && [ "$(id -u)" -ne 0 ] || exit 1
+tr '\000' '\n' </sys/firmware/devicetree/base/compatible | grep -Fxq linux,dummy-virt
+uname -r | grep -q -- '-r8q-wifi-lab$'
+for flag in r8q.lab r8q.net_test r8q.wifi_test; do
+    tr ' ' '\n' </proc/cmdline | grep -Fxq "$flag"
+done
+umask 077
+state=$HOME/.r8q-test-session
+wait_for() {
+    for _ in $(seq 1 20); do
+        [ ! -s "$1" ] || return 0
+        sleep 1
+    done
+    return 1
+}
+case "$1" in
+    hold)
+        [ -n "${TMUX:-}" ]
+        printf '%s\n' "$$" >"$state/ready"
+        IFS= read -r message
+        [ "$message" = continue ]
+        printf '%s\n' "$$" >"$state/done"
+        ;;
+    start)
+        mkdir "$state"
+        tmux -L r8q-test new-session -d -s link 'exec /usr/local/libexec/r8q-lab-session hold'
+        wait_for "$state/ready"
+        [ ! -e "$state/done" ]
+        tmux -L r8q-test has-session -t link
+        ;;
+    rejoin)
+        [ -s "$state/ready" ] && [ ! -e "$state/done" ] || exit 1
+        tmux -L r8q-test has-session -t link
+        tmux -L r8q-test send-keys -t link continue Enter
+        wait_for "$state/done"
+        [ "$(cat "$state/ready")" = "$(cat "$state/done")" ]
+        ;;
+    *) exit 1 ;;
+esac

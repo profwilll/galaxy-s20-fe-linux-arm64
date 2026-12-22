@@ -55,6 +55,7 @@ elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
     if [[ $mode == wifi-tailnet ]]; then
         file -b /work/go/control-arm64 | grep -q 'ARM aarch64'
         install -Dm 0755 /work/go/control-arm64 "$root/usr/local/libexec/r8q-lab-control"
+        install -Dm 0755 /repo/lab/guest/session-test "$root/usr/local/libexec/r8q-lab-session"
         install -Dm 0755 /repo/lab/guest/wifi-tunnel "$root/usr/local/libexec/r8q-lab-tunnel"
     fi
     install -m 0755 /repo/lab/guest/wifi-setup "$seed/"

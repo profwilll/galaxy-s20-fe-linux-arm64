@@ -80,9 +80,10 @@ def wifi(image, *, tunnel=False):
     flags = "r8q.lab r8q.wifi_test net.ifnames=0 systemd.show_status=0"
     if tunnel:
         flags += " r8q.net_test"
-        plan = [("tailnet", ["R8Q_WIFI_TUNNEL_OK", "R8Q_WIFI_DOWN", "R8Q_WIFI_TUNNEL_DOWN",
+        plan = [("tailnet", ["R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",
+                             "R8Q_WIFI_TUNNEL_DOWN",
                              "R8Q_WIFI_JOB_ADVANCED", "R8Q_WIFI_REJOINED",
-                             "R8Q_WIFI_TUNNEL_RECOVERED"])]
+                             "R8Q_WIFI_TUNNEL_RECOVERED", "R8Q_TMUX_RESUMED"])]
     else:
         plan = [("first", ["R8Q_WIFI_DOWN", "R8Q_WIFI_REJOINED"]), ("cold", ["R8Q_WIFI_COLD_OK"])]
     for stage, events in plan:
