@@ -27,14 +27,23 @@ ficam fora do escopo.
   root e uma chave estranha. O histórico Git, os registros e o progresso
   de uma tarefa sobreviveram. O laboratório também verificou comunicação
   serial e uma sessão SSH por uma rede USB inteiramente virtual.
+- Duas instâncias ARM64 do Tailscale se comunicaram com um servidor de
+  controle de teste. A sessão SSH pôde ser reaberta após reiniciar o
+  daemon. Em outra VM, a estação voltou a se associar ao Wi-Fi simulado
+  após queda do ponto de acesso. A tarefa prosseguiu durante a interrupção
+  e o SSH voltou pelas rotas local e Tailscale, sem novo cadastro.
+- As [árvores da LineageOS](research/lineage-dt.md) indicaram faixas de
+  memória reservada que divergem do Linux principal. Ainda faltam os
+  arquivos da versão exata do Galaxy para comparar a seleção feita no boot.
 - Os [resultados detalhados](validation.md) distinguem a simulação dos
   ensaios no aparelho. O celular só foi inicializado com software Samsung.
 
 ## Como reproduzir
 
 Use Linux com Docker já autorizado, Bash, Make, compilador C, Python 3.11+,
-Git, curl, xz, GnuPG, gpgv e dirmngr. Reserve cerca de 15 GiB para o laboratório e execute os
-alvos em sequência. O trabalho mais pesado é feito no notebook.
+Git, curl, xz, GnuPG, gpgv e dirmngr. Estime 15 GiB livres para o laboratório
+básico e 25 GiB incluindo os ensaios opcionais. Execute os alvos em
+sequência no notebook.
 
 ```sh
 git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
@@ -47,10 +56,18 @@ make kernel
 make early
 make pstore
 make rootfs
+make verify-artifacts
 make vm
 # Ensaio opcional com um kernel separado para simular o barramento USB
 make usb-kernel
 make vm-usb
+# Comparação de duas descrições de hardware da LineageOS
+make reference-dt memory-map
+# Tailscale e perda do Wi-Fi em uma rede isolada
+make vm-tailnet
+make wifi-kernel
+make vm-wifi
+make vm-wifi-tailnet
 ```
 
 O alvo `pstore` provoca uma falha intencional **apenas em uma VM sem discos**.
@@ -85,7 +102,8 @@ exige firmware Android 13. A unidade testada utiliza Android 12. Uma atualizaç�
 pode elevar a revisão mínima permitida para restauração.
 
 A prioridade é validar o Linux nativo e aproveitar o código Samsung como
-referência. Veja as [decisões de arquitetura](architecture.md). Antes de alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
+referência. Veja as [decisões de arquitetura](architecture.md). Antes de
+alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
 e o [roteiro de recuperação](recovery.md). Será necessário confirmar que
 existe um conjunto de restauração assinado compatível, uma via de recuperação
 e autorização explícita do proprietário para cada intervenção destrutiva.

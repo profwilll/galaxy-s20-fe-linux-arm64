@@ -16,9 +16,9 @@ Samsung OS. A shared `r8q` codename does not establish model compatibility.
 
 | Environment | Evidence |
 | --- | --- |
-| Physical SM-G780G/DS, stock Android | [Hardware inventory](docs/hardware.md), a one-hour observation, a local Wi-Fi check and a temporary ARM64 Node → Python/SQLite → Git workload. Selected development clients reported their versions. |
-| Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a deterministic diagnostic initramfs. No host service installation. |
-| ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, jobs, TUN, warm and cold starts and a separate virtual USB serial and network test. |
+| Physical SM-G780G/DS, stock Android | [Hardware inventory](docs/hardware.md), a one-hour observation, Wi-Fi checks, a temporary Node → Python/SQLite → Git workload and [two returns to Android](docs/validation.md#physical-mode-rehearsal-and-two-returns-to-android) after entering Recovery and Download Mode. |
+| Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a diagnostic initramfs. [Downstream comparison](docs/research/lineage-dt.md) of reserved RAM, WLAN, power and thermal wiring. |
+| ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, supervised offline Codex, checkpoints, warm and cold starts. Separate tests exercise USB serial, SSH over USB, simulated Wi-Fi loss and two Tailscale peers using a local test controller. |
 | Native SM-G780G/DS | Experimental board description. Boot chain, power, thermal control, Wi-Fi, real UFS, physical USB gadget and long-term stability are open. |
 
 Check [measured results and limitations](docs/validation.md) before interpreting
@@ -29,7 +29,9 @@ are distributed here.
 
 Use an ordinary Linux account with a working Docker Engine, Python 3.11+,
 GNU Make, a C compiler, Git, Bash, curl, xz, GnuPG, gpgv and dirmngr. Read the [build notes](docs/build.md)
-and allow about 15 GiB free. The following commands require no phone.
+and allow about 15 GiB free for the core lab. Budget 25 GiB for all optional
+targets, including the build caches and extra virtual disks. These are
+estimates. The following commands require no phone.
 
 ```sh
 git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
@@ -47,6 +49,19 @@ make pstore
 It uses its own test init. Use [the virtual installation guide](docs/lab.md)
 for Debian, service checks, agent tests and longer observations. The
 [hub migration notes](docs/hub.md) describe what can move to ARM64.
+
+| Optional test after the steps above | Commands in the same checkout |
+| --- | --- |
+| Compare boot artifacts with the published hashes | `make rootfs verify-artifacts` |
+| Inspect the downstream memory reservations | `make reference-dt memory-map` |
+| Verify persistence and offline command-line clients for an hour | `make rootfs vm-clients MINUTES=60` (requires Node 22 and npm 10) |
+| Serial and SSH through emulated USB | `make rootfs usb-kernel vm-usb` |
+| Restart a Tailscale peer | `make rootfs vm-tailnet` |
+| Exercise SSH during Wi-Fi loss and recovery | `make rootfs wifi-kernel vm-wifi vm-wifi-tailnet` |
+
+Run `make rootfs` once for a given package snapshot. Omit that target
+when reusing a completed base disk. Run lab targets sequentially. All
+emulated network identities are disposable.
 
 ## Collect evidence on a matching stock phone
 
@@ -78,5 +93,5 @@ hardware boot. Never post full reports or console logs in issues.
 
 New project code uses the [MIT license](LICENSE) unless stated otherwise.
 The board DTS derivative uses [GPL-2.0-only](LICENSES/GPL-2.0-only.txt).
-See the [upstream and licensing record](UPSTREAM.md) for third-party inputs. Generated data lives under
-`.local/` and must stay outside Git.
+See the [upstream and licensing record](UPSTREAM.md) for third-party inputs.
+Generated data lives under `.local/` and must stay outside Git.
