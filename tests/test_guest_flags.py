@@ -10,6 +10,7 @@ LAB = Path(__file__).resolve().parents[1] / "lab"
 class GuestAuthorizationTest(unittest.TestCase):
     def test_explicit_flag_cannot_match_an_init_path_or_assignment(self):
         scripts = {"bootstrap": "bootstrap", "seed": "seed", "pstore-init": "pstore_test",
+                   "timer-init": "timer_reset",
                    "guest/install": "seed", "guest/end": "lab",
                    "guest/wifi-setup": "wifi_test", "guest/wifi-test": "wifi_test"}
         for script, name in scripts.items():

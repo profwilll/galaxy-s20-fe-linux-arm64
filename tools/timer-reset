@@ -1,0 +1,11 @@
+#!/bin/bash
+# Only prepare a disposable archive and launch the diskless virtual machine.
+set -euo pipefail
+cd /work
+/repo/tests/timer-kernel.sh /work/timer-kernel
+(cd timer-kernel && sha256sum -c SHA256SUMS)
+sed -e '/^file \/bin\/r8q-health /d' -e 's|/repo/kernel/init |/repo/lab/timer-init |' \
+    /repo/kernel/initramfs.list >timer.list
+grep -Fxq 'file /init /repo/lab/timer-init 0755 0 0' timer.list
+./gen_init_cpio -t 1797724800 timer.list | gzip -n -9 >timer.cpio.gz
+python3 /repo/lab/timer_reset.py

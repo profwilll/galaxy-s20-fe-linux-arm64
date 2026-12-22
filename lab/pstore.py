@@ -18,7 +18,7 @@ def verify(log):
         raise RuntimeError("Missing or unexpected QEMU crash evidence. Inspect pstore.log")
 
 
-def parameters():
+def parameters(*, timer_reset=False):
     # Mirror only the size fields. The phone address is outside this VM.
     dtb = vm.WORK / "kernel/sm8250-samsung-r8q-headless.dtb"
 
@@ -30,7 +30,8 @@ def parameters():
     if field("reg")[2:] != [0, 1 << 20] or vm.EARLY_MIB != 896:
         raise RuntimeError("Recheck the QEMU memory layout")
     # QEMU virt RAM begins at 0x40000000. Keep the final MiB out of normal RAM.
-    cmd = ("rdinit=/init r8q.pstore_test panic=2 mem=895M "
+    flags = "r8q.timer_reset i6300esb.heartbeat=8" if timer_reset else "r8q.pstore_test panic=2"
+    cmd = (f"rdinit=/init {flags} mem=895M "
            "ramoops.mem_address=0x77f00000 ramoops.mem_size=0x100000")
     for prop in ("record-size", "console-size", "pmsg-size", "ftrace-size"):
         cmd += " ramoops." + prop.replace("-", "_") + "=" + str(field(prop)[0])

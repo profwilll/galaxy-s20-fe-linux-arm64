@@ -48,6 +48,59 @@ real kernel experiment, resolve the conflicting memory maps in the
 channel. A console reported by a kernel source file does not establish
 physical access to a UART or its signal voltage.
 
+## Recover from a missed heartbeat in a diskless VM
+
+A [service watchdog](lab.md#recover-a-stalled-agent-and-bound-repeated-failures)
+needs PID 1 to run. To test recovery when userspace stops making progress,
+a separate QEMU fixture arms an emulated **Intel 6300ESB** PCI timer. This
+device serves only as a test double. It is absent from the r8q board
+profile. For the actual Qualcomm timer and driver side effects, read
+[the power comparison](research/kernel.md#cpu-idle-and-hardware-watchdog-comparison).
+
+After `make kernel`, use the two targets below. Do not install the resulting
+archive, run its init on a host or attach storage to this test.
+
+```sh
+make timer-kernel
+make vm-timer-reset
+```
+
+1. A separate [kernel fragment](../kernel/timer-lab.config) and
+   [initramfs](../tools/timer-reset) are used with QEMU virt, 896 MiB
+   RAM, no disks and no network. The [launcher](../lab/vm.py) specifies
+   [reset on timeout](https://www.qemu.org/docs/master/system/qemu-manpage.html)
+   and a local QMP socket inside the build container's temporary directory.
+2. [Guest init](../lab/timer-init) checks PID 1, the emulated board,
+   the boot argument, kernel suffix and the sole timer's PCI IDs,
+   driver identity, eight-second timeout and inactive state. It requires
+   a registered pstore backend. Initially the driver must report a zero
+   boot status and no previous console record. The guest sends just one
+   heartbeat, writes its final marker to the kernel log and keeps the
+   timer open until it expires.
+3. The [observer](../lab/timer_reset.py) negotiates
+   [QMP](https://www.qemu.org/docs/master/interop/qmp-spec.html) and
+   receives [WATCHDOG followed by RESET](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html#event-WATCHDOG).
+   It sends no reset command. It aborts on a repeated event or timeout.
+4. [QEMU's timer](https://github.com/qemu/qemu/blob/v10.0.13/hw/watchdog/wdt_i6300esb.c#L183-L207)
+   latches a reset flag. On the second boot, the
+   [Linux PCI driver](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/i6300esb.c#L270-L285)
+   translates it to [WDIOF_CARDRESET](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/include/uapi/linux/watchdog.h).
+   The driver keeps its PCI reference separately and [does not set a
+   watchdog parent](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/i6300esb.c#L289-L322).
+   The fixture checks its PCI binding and the watchdog class independently.
+   The guest must report 32, read back the previous console marker and
+   power down. The host requires two starts with no kernel panic and
+   a final QMP guest shutdown event. Expect `R8Q_TIMER_RESET_OK`.
+
+Before attaching the PCI timer the launcher boots once without it. The
+expected `R8Q_TIMER_DEVICE_MISMATCH` is the negative control. Arming the
+timer during that run or omitting the marker fails the test.
+
+This experiment does not measure Qualcomm timer operation, recovery from
+a physical CPU stall or restart when USB power returns. The host bounds
+VM execution. A real board would require independent supervision and
+a verified recovery route.
+
 ## Inspect driver bindings without a root disk
 
 After `make board-kernel`, run `make vm-bindings`. This creates a separate

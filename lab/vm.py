@@ -29,7 +29,8 @@ def disk(path, name, *, readonly=False):
             "-device", f"virtio-blk-pci,drive={name},addr={slot}"]
 
 
-def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=None, kernel=None):
+def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=None, kernel=None,
+            reset_qmp=None):
     kernel = kernel or KERNEL
     if not kernel.is_file():
         raise ValueError("Build the raw ARM64 kernel with make kernel first")
@@ -39,6 +40,12 @@ def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=No
         "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
         "-device", "virtio-rng-device", "-kernel", str(kernel),
     ]
+    if reset_qmp is not None:
+        if (root or profile or ssh or not reboot or not initrd or "r8q.timer_reset" not in args.split()
+                or not re.fullmatch(r"/tmp/r8q-[a-z0-9_]+/monitor", reset_qmp)):
+            raise ValueError("The reset fixture requires a diskless, offline watchdog test")
+        cmd += ["-device", "i6300esb", "-action", "watchdog=reset",
+                "-qmp", "unix:" + reset_qmp + ",server=on,wait=on"]
     if "r8q.clock_test" in args.split():
         # Reproduce a stale RTC on both launches of the isolated SNTP test.
         epoch, = [arg.split("=", 1)[1] for arg in args.split() if arg.startswith("r8q.clock_epoch=")]

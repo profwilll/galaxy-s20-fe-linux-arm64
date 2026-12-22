@@ -1,0 +1,58 @@
+#!/bin/sh
+# Diskless QEMU fixture only. Never pack this in the normal boot archive.
+[ "$$" -eq 1 ] || exit 1
+bb=/bin/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs sysfs /sys
+if ! "$bb" tr '\000' '\n' </sys/firmware/devicetree/base/compatible | "$bb" grep -Fxq linux,dummy-virt ||
+    ! "$bb" grep -Eq '(^|[[:space:]])r8q[.]timer_reset([[:space:]]|$)' /proc/cmdline ||
+    ! "$bb" uname -r | "$bb" grep -Eq '^[0-9.]+-r8q-timer-lab$'; then
+    echo R8Q_UNSUPPORTED_MACHINE
+    while :; do "$bb" sleep 60; done
+fi
+stop_guest() {
+    echo "$1"
+    "$bb" poweroff -f
+    while :; do "$bb" sleep 60; done
+}
+echo R8Q_TIMER_START
+wd=/sys/class/watchdog/watchdog0
+# i6300esb does not set wdd.parent. Inspect the PCI driver's bindings
+# independently and insist on one matching device and one watchdog.
+set -- /sys/bus/pci/drivers/'i6300ESB timer'/*:*:*.*
+if [ "$#" != 1 ] || [ ! -L "$1" ] || [ ! -c /dev/watchdog0 ] || [ -e /dev/watchdog1 ] ||
+    [ "$("$bb" cat "$1/vendor")" != 0x8086 ] ||
+    [ "$("$bb" cat "$1/device")" != 0x25ab ] ||
+    [ "$("$bb" cat "$wd/identity")" != 'i6300ESB timer' ] ||
+    [ "$("$bb" cat "$wd/timeout")" != 8 ] ||
+    [ "$("$bb" cat "$wd/state")" != inactive ]; then
+    stop_guest R8Q_TIMER_DEVICE_MISMATCH
+fi
+if ! "$bb" mount -t pstore -o ro pstore /sys/fs/pstore ||
+    ! "$bb" dmesg | "$bb" grep -q 'Registered ramoops as persistent store backend'; then
+    stop_guest R8Q_NO_BACKEND
+fi
+record=/sys/fs/pstore/console-ramoops-0
+case "$("$bb" cat "$wd/bootstatus")" in
+    32)
+        echo R8Q_TIMER_CAUSE
+        if "$bb" grep -q R8Q_LAB_LAST_HEARTBEAT "$record"; then
+            stop_guest R8Q_TIMER_RETAINED
+        fi
+        stop_guest R8Q_TIMER_LOST
+        ;;
+    0)
+        if [ -e "$record" ]; then stop_guest R8Q_TIMER_UNEXPLAINED; fi
+        ;;
+    *) stop_guest R8Q_TIMER_UNEXPECTED_CAUSE ;;
+esac
+# Only the identified emulated Intel PCI timer reaches this point. Deliberately
+# retain the open descriptor after a single heartbeat, without further writes.
+exec 3>/dev/watchdog0
+printf '.' >&3
+[ "$("$bb" cat "$wd/state")" = active ] || stop_guest R8Q_TIMER_NOT_ACTIVE
+echo '<2>R8Q_LAB_LAST_HEARTBEAT' >/dev/kmsg
+echo R8Q_TIMER_ARMED
+while :; do "$bb" sleep 60; done

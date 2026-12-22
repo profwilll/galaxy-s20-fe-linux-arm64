@@ -179,6 +179,25 @@ The two DTBs were checked offline. The headless one preserved the UFS
 configuration, USB peripheral mode and reserved ramoops region, with three
 DSPs disabled. Neither Samsung DTB was used to boot the QEMU virt machine.
 
+### Reset evidence from a virtual timer
+
+The [diskless watchdog test](diagnostics.md#recover-from-a-missed-heartbeat-in-a-diskless-vm)
+used a separate ARM64 kernel with Image SHA-256
+`a39d9e863b2097ef960c742e750409824ebd9d700c54ccf1bbf1f1e720f4716a`.
+The first test assumed that the watchdog class device had a symlink to
+the PCI parent. That link was missing and the guest powered off without
+arming the device. The revised check requires a single bound virtual
+Intel PCI function with the expected IDs and a single corresponding
+timer identity. Two subsequent runs passed.
+
+The negative control boot reported `R8Q_TIMER_DEVICE_MISMATCH` without
+arming a timer. In the positive test QMP observed `WATCHDOG` with action
+`reset`, `RESET` with reason `guest-reset` and `SHUTDOWN` with reason
+`guest-shutdown`. The second boot saw reset cause 32 and recovered the
+last heartbeat from console ramoops without a kernel panic. The final
+marker was `R8Q_TIMER_RESET_OK`. The separate panic test passed again.
+This evidence covers QEMU virt only.
+
 ### Early memory layout on QEMU virt
 
 The [paused VM check](build.md#verify-the-early-arm64-memory-layout)
