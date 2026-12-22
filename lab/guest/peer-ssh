@@ -1,15 +1,23 @@
 #!/bin/sh
 # One command across the selected QEMU-only link with ephemeral client keys.
 set -eu
-[ -f /mnt/r8q-lab-profile ] && [ -e /r8q/base.packages ] || exit 1
+[ -e /r8q/base.packages ]
 grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
 addr=${1:?expected server address}
 case "$addr" in
     192.168.77.2) flag=r8q.usb_test; dev=usb1 ;;
     100.64.0.1) flag=r8q.net_test; dev=tailscale0 ;;
+    192.168.79.2) flag=r8q.wifi_test; dev=wlan1 ;;
     *) exit 1 ;;
 esac
 tr ' ' '\n' </proc/cmdline | grep -Fxq "$flag"
+if [ "$flag" = r8q.wifi_test ]; then
+    uname -r | grep -q -- '-r8q-wifi-lab$'
+    systemctl is-active --quiet ssh.service
+    [ -f /root/r8q-ap.conf ]
+else
+    [ -f /mnt/r8q-lab-profile ]
+fi
 ip -n observer -4 route get "$addr" | grep -Fq " dev $dev "
 dir=/run/peer
 mkdir -p "$dir"
@@ -25,10 +33,12 @@ stop_server() {
 trap stop_server EXIT
 ssh-keygen -q -t ed25519 -N '' -C lab -f "$dir/client"
 printf '%s %s\n' "$addr" "$(cat /etc/ssh/ssh_host_ed25519_key.pub)" >"$dir/known"
-/usr/sbin/sshd -D -e -o "ListenAddress=$addr" -o "AuthorizedKeysFile=$dir/client.pub" &
-pid=$!
-sleep 2
-kill -0 "$pid"
+if [ "$flag" != r8q.wifi_test ]; then
+    /usr/sbin/sshd -D -e -o "ListenAddress=$addr" -o "AuthorizedKeysFile=$dir/client.pub" &
+    pid=$!
+    sleep 2
+    kill -0 "$pid"
+fi
 # id must run at the SSH endpoint.
 # shellcheck disable=SC2016
 timeout 120 ip netns exec observer ssh -n -T -F /dev/null -i "$dir/client" -o IdentitiesOnly=yes \

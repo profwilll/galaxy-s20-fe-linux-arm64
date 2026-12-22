@@ -160,6 +160,23 @@ the cached Go build, profile staging, the two sessions and a clean ext4
 check. See [the test topology](lab.md#local-tailscale-transport-test). No
 production control plane, access policy or real handset was involved.
 
+## Virtual Wi-Fi recovery
+
+The isolated [Wi-Fi test](lab.md#autonomous-wi-fi-on-emulated-radios)
+ran with Linux `6.18.70-r8q-wifi-lab`. WPA2-PSK with CCMP, a DHCP lease,
+three of three ICMP replies and a signed-in non-root SSH memory check worked
+at first association, after an access point outage and after a cold launch.
+The first boot observed disconnection and loss of reachability before the
+same supplicant rejoined. The cold boot found the previous journal marker.
+All disk checks passed. `make vm-wifi` took 607 seconds including staging
+at a CPU limit of 0.85 under concurrent host load. It reported
+`R8Q_WIFI_ACCEPTED`.
+
+The cold shutdown logged refused udev worker messages for the emulated
+ARM performance monitor after the final success marker. QEMU powered down
+and the ext4 journal was clean. The early kernel also reported missing
+`regulatory.db`. No physical RF or regulatory operation is implied.
+
 ## What is still unproven
 
 There has been no native phone boot, hardware charger or thermal-control

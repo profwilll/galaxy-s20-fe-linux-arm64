@@ -1,0 +1,43 @@
+#!/bin/sh
+# Seed an isolated disposable QEMU disk. The test credentials never leave it.
+set -eu
+[ -f /mnt/r8q-lab-profile ] && [ -e /r8q/base.packages ] || exit 1
+grep -Eq '(^|[[:space:]])r8q[.]wifi_test([[:space:]]|$)' /proc/cmdline
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+umask 077
+key=$(openssl rand -hex 32)
+[ "${#key}" = 64 ]
+install -d -m 0700 /etc/wpa_supplicant
+station=/etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+access=/root/r8q-ap.conf
+write_config() {
+    if [ "$1" = station ]; then
+        echo 'ctrl_interface=/run/wpa_supplicant'
+        echo 'network={'
+        echo '    scan_freq=2412'
+    else
+        echo 'ctrl_interface=/run/r8q-ap'
+        echo 'network={'
+        echo '    mode=2'
+        echo '    frequency=2412'
+    fi
+    cat <<EOF
+    ssid="r8q-lab"
+    proto=RSN
+    key_mgmt=WPA-PSK
+    pairwise=CCMP
+    group=CCMP
+    psk=$key
+}
+EOF
+}
+write_config station >"$station"
+write_config access >"$access"
+unset key
+# A lab-only override makes the live system sshd trust the ephemeral observer.
+echo 'AuthorizedKeysFile /run/peer/client.pub' >/etc/ssh/sshd_config.d/10-r8q-wifi-lab.conf
+/usr/sbin/sshd -T | grep -Fxq 'authorizedkeysfile /run/peer/client.pub'
+systemctl --root=/ enable wpa_supplicant@wlan0.service r8q-lab-wifi.service
+for unit in wpa_supplicant@wlan0.service r8q-lab-wifi.service; do
+    [ "$(systemctl --root=/ is-enabled "$unit")" = enabled ]
+done

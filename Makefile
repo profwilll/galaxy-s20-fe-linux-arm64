@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := test
 .NOTPARALLEL:
-.PHONY: reference-dt tail-builder vm-tailnet verify-kernel usb-kernel vm-usb pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
+.PHONY: wifi-kernel vm-wifi reference-dt tail-builder vm-tailnet verify-kernel usb-kernel vm-usb pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore lab/guest/usb-test lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore lab/guest/usb-test lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test'
 
 verify-kernel:
 	tools/verify-kernel
@@ -31,9 +31,17 @@ reference-dt:
 	tools/fetch-reference
 	tools/builder tools/lineage-dt
 
+wifi-kernel:
+	tools/fetch kernel
+	tools/builder tools/kernel --wifi-lab
+
 usb-kernel:
 	tools/fetch kernel
 	tools/builder tools/kernel --usb-lab
+
+vm-wifi: health
+	tools/fetch server
+	tools/builder python3 lab/acceptance.py --wifi
 
 vm-usb: health
 	tools/fetch server

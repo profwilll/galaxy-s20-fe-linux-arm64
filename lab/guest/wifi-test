@@ -1,0 +1,119 @@
+#!/bin/sh
+# One VM, two hwsim radios and two IP stacks. There is no virtio network path.
+set -eu
+grep -Eq '(^|[[:space:]])r8q[.]wifi_test([[:space:]]|$)' /proc/cmdline
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+uname -r | grep -q -- '-r8q-wifi-lab$'
+ap=
+dhcp=
+stage=prerequisites
+unit=wpa_supplicant@wlan0.service
+report() {
+    printf '\n%s\n' "$1" >/dev/console
+    echo "$1"
+}
+finish() {
+    code=$?
+    trap - EXIT
+    set +e
+    if [ "$code" -ne 0 ]; then
+        report "R8Q_WIFI_FAILURE stage=$stage"
+        {
+            for service in "$unit" ssh.service systemd-networkd.service; do
+                systemctl show -p Id -p ActiveState -p Result "$service"
+            done
+            ip -brief link
+            ip -brief -4 address show dev wlan0
+            wpa_cli -i wlan0 status | grep -E '^(wpa_state|key_mgmt|pairwise_cipher)='
+            grep -Ei 'fail|error|enabled|unsupported|not found|invalid|denied' /run/ap.log
+            tail -8 /run/udhcpd.log
+        } >/dev/console 2>&1
+    fi
+    if [ -n "$ap" ]; then kill "$ap"; wait "$ap"; fi
+    if [ -n "$dhcp" ]; then kill "$dhcp"; wait "$dhcp"; fi
+    journalctl --sync
+    systemctl --no-block poweroff
+    exit "$code"
+}
+trap finish EXIT
+[ -d /sys/class/ieee80211/phy0 ] && [ -d /sys/class/ieee80211/phy1 ] || exit 1
+[ "$(stat -c %a /etc/wpa_supplicant/wpa_supplicant-wlan0.conf)" = 600 ]
+[ "$(stat -c %a /root/r8q-ap.conf)" = 600 ]
+systemctl is-active --quiet "$unit"
+station=$(systemctl show -p MainPID --value "$unit")
+[ "$station" -gt 1 ]
+stage=namespace
+ip netns add observer
+ip -n observer link set lo up
+iw phy phy1 set netns name observer
+ip -n observer link set wlan1 up
+ip -n observer address add 192.168.79.1/30 dev wlan1
+stage=dhcp
+cat >/run/udhcpd.conf <<EOF
+start 192.168.79.2
+end 192.168.79.2
+max_leases 1
+interface wlan1
+option subnet 255.255.255.252
+option lease 180
+lease_file /run/r8q.leases
+pidfile /run/r8q-udhcpd.pid
+EOF
+touch /run/r8q.leases
+ip netns exec observer /r8q/busybox udhcpd -f /run/udhcpd.conf >/run/udhcpd.log 2>&1 &
+dhcp=$!
+connect() {
+    stage=access-point
+    ip netns exec observer wpa_supplicant -Dnl80211 -iwlan1 -c/root/r8q-ap.conf >/run/ap.log 2>&1 &
+    ap=$!
+    for _ in $(seq 1 45); do
+        kill -0 "$ap"
+        if grep -q AP-ENABLED /run/ap.log; then break; fi
+        sleep 1
+    done
+    grep -q AP-ENABLED /run/ap.log
+    stage=association
+    for _ in $(seq 1 90); do
+        kill -0 "$ap"
+        kill -0 "$dhcp"
+        if ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.79.2/30 '; then
+            if wpa_cli -i wlan0 status | grep -Fxq wpa_state=COMPLETED; then break; fi
+        fi
+        sleep 1
+    done
+    [ "$(systemctl show -p MainPID --value "$unit")" = "$station" ]
+    state=$(wpa_cli -i wlan0 status)
+    for flag in wpa_state=COMPLETED key_mgmt=WPA2-PSK pairwise_cipher=CCMP; do
+        echo "$state" | grep -Fxq "$flag"
+    done
+    stage=address
+    ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.79.2/30 '
+    stage='link'
+    reply=$(ip netns exec observer ping -q -n -w 20 -c 3 192.168.79.2)
+    echo "$reply" | grep -F '3 packets transmitted, 3 received' >/dev/console
+    stage=ssh
+    /usr/local/libexec/r8q-lab-peer 192.168.79.2
+}
+connect
+report R8Q_WIFI_SSH_OK
+if [ -e /r8q/wifi-seen ]; then
+    stage=history
+    journalctl -b -1 -u r8q-lab-wifi.service -o cat --no-pager | grep -Fxq R8Q_WIFI_REJOINED
+    report R8Q_WIFI_COLD_OK
+else
+    stage=outage
+    kill "$ap"
+    wait "$ap" || true
+    ap=
+    for _ in $(seq 1 30); do
+        if iw dev wlan0 link | grep -Fq 'Not connected'; then break; fi
+        sleep 1
+    done
+    iw dev wlan0 link | grep -Fq 'Not connected'
+    if ip netns exec observer ping -n -w 3 -c 1 192.168.79.2 >/dev/null 2>&1; then exit 1; fi
+    report R8Q_WIFI_DOWN
+    connect
+    report R8Q_WIFI_REJOINED
+    touch /r8q/wifi-seen
+fi
+report R8Q_WIFI_DONE

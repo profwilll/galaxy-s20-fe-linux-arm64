@@ -1,4 +1,4 @@
-"""The pre-systemd transport tests stay inside an isolated virtual machine."""
+"""Transport tests stay inside an isolated virtual machine."""
 import importlib
 from pathlib import Path
 import sys
@@ -30,6 +30,27 @@ class TransportTest(unittest.TestCase):
         self.assertIn("-nic", args)
         self.assertEqual(args[args.index("-nic") + 1], "none")
         self.assertNotIn("-netdev", args)
+
+    def test_wifi_needs_a_real_outage_and_a_cold_return(self):
+        with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
+              patch("builtins.print")):
+            first = "R8Q_WIFI_SSH_OK\nR8Q_WIFI_DOWN\nR8Q_WIFI_REJOINED\nR8Q_WIFI_DONE\n"
+            cold = "R8Q_WIFI_SSH_OK\nR8Q_WIFI_COLD_OK\nR8Q_WIFI_DONE\n"
+            once.side_effect = [first, cold]
+            disk = Path("/work/scratch.ext4")
+            acceptance.wifi(disk)
+            self.assertEqual(check.call_count, 2)
+            for invocation in once.call_args_list:
+                self.assertEqual(invocation.kwargs["root"], disk)
+                self.assertNotIn("profile", invocation.kwargs)
+                self.assertIn("r8q.wifi_test", invocation.args[1].split())
+                self.assertFalse(invocation.kwargs.get("ssh"))
+                self.assertIn("wifi-kernel", invocation.kwargs["kernel"].parts)
+            for bad in ([cold, cold], [first, first],
+                        [first.replace("R8Q_WIFI_DOWN", "disconnected?"), cold]):
+                with self.subTest(logs=bad), self.assertRaises(RuntimeError):
+                    once.side_effect = bad
+                    acceptance.wifi(disk)
 
     def test_fixed_virtual_disk_addresses_and_read_only_seed(self):
         with patch.object(vm, "WORK", LAB):

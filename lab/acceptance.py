@@ -55,11 +55,26 @@ def profile(image, key, mode):
                        "R8Q_SEED_OK"]
             require_markers(console, markers)
             print(*markers[:-1], sep="\n", flush=True)
+        elif mode == "wifi":
+            vm.once("wifi-seed", "init=/r8q/seed r8q.seed r8q.wifi_test", "R8Q_SEED_OK",
+                    1200, root=image, profile=name)
         else:
             vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image, profile=name)
         vm.check_disk(image)
     finally:
         name.unlink(missing_ok=True)
+
+
+def wifi(image):
+    for stage, events in [("first", ["R8Q_WIFI_DOWN", "R8Q_WIFI_REJOINED"]),
+                          ("cold", ["R8Q_WIFI_COLD_OK"])]:
+        console = vm.once(f"wifi-{stage}", "r8q.lab r8q.wifi_test net.ifnames=0 systemd.show_status=0",
+                          "R8Q_WIFI_DONE", 720, root=image,
+                          kernel=WORK / "wifi-kernel/arch/arm64/boot/Image")
+        markers = ["R8Q_WIFI_SSH_OK", *events, "R8Q_WIFI_DONE"]
+        require_markers(console, markers)
+        print(*markers[:-1], sep="\n", flush=True)
+        vm.check_disk(image)
 
 
 class Client:
@@ -252,12 +267,13 @@ def main():
     profile_type.add_argument("--clients", action="store_true")
     profile_type.add_argument("--usb", action="store_true")
     profile_type.add_argument("--tailnet", action="store_true")
+    profile_type.add_argument("--wifi", action="store_true")
     parser.add_argument("--minutes", type=int, default=0)
     args = parser.parse_args()
     if not 0 <= args.minutes <= 1440:
         parser.error("minutes must be in the range 0..1440")
-    if (args.usb or args.tailnet) and args.minutes:
-        parser.error("the USB and tailnet profiles are one-shot transport tests")
+    if (args.usb or args.tailnet or args.wifi) and args.minutes:
+        parser.error("transport profiles have a fixed duration")
     os.umask(0o077)
     mode = "clients" if args.clients else "base"
     try:
@@ -265,9 +281,11 @@ def main():
             vm.check_disk(image)
             vm.audit_base(image)
             client = Client(Path(private), image, clients=args.clients)
-            if args.usb or args.tailnet:
-                mode = "usb" if args.usb else "tailnet"
+            if args.usb or args.tailnet or args.wifi:
+                mode = "wifi" if args.wifi else ("usb" if args.usb else "tailnet")
                 profile(image, client.key, mode)
+                if args.wifi:
+                    wifi(image)
                 print(f"R8Q_{mode.upper()}_ACCEPTED", flush=True)
                 return 0
             profile(image, client.key, mode)

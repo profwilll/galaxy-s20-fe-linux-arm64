@@ -214,3 +214,45 @@ Expect `R8Q_TAILNET_ACCEPTED` after a clean shutdown and disk check. See the
 private `.local/work/tailnet-test.log` for failures. Real identity provisioning,
 access policy, key expiry, DNS, roaming, external relays and Internet outages
 require separate testing on the final installation.
+
+## Autonomous Wi-Fi on emulated radios
+
+After building the base kernel and rootfs, run the following targets separately.
+
+```sh
+make wifi-kernel
+make vm-wifi
+```
+
+This profile adds [mac80211_hwsim](https://docs.kernel.org/networking/mac80211_hwsim/mac80211_hwsim.html)
+to a separate kernel under `.local/work/wifi-kernel`. The ARM64 VM has
+no emulated Ethernet device, port forwarding or physical network adapter.
+Frames cross two simulated radios. They cannot reach a nearby access point.
+The [test service](../lab/guest/r8q-lab-wifi.service) creates a second
+network namespace for the access point, DHCP server and SSH client.
+
+1. The [seed](../lab/guest/wifi-setup) generates a random WPA2 key on
+   a disposable copy of the Debian disk. Both configuration files require
+   mode 0600. It enables Debian's per-interface
+   [wpa_supplicant](https://manpages.debian.org/trixie/wpasupplicant/wpa_supplicant.8.en.html)
+   service. Only this VM profile tells sshd to trust a key from a temporary
+   filesystem. No station credentials or observer private keys enter Git.
+2. The station uses the [project networkd profile](../config/etc/systemd/network/30-r8q-wifi.network)
+   without an interactive login. The [test](../lab/guest/wifi-test)
+   requires a completed WPA2-PSK association with CCMP, a dynamic IPv4
+   address, three replies and a non-root OpenSSH command with a pinned
+   host key. The observer's route must cross its own WLAN interface.
+3. The harness stops the access point. It requires loss of association
+   and loss of peer reachability. After restarting the access point, the
+   station must pass the same checks with the **same supplicant process**.
+   The harness then shuts down the VM and checks the journaled ext4 disk.
+4. A new VM process receives the same root disk, without the seed. It must
+   repeat the network tests and find the previous reconnection in the
+   persistent journal. The host checks the disk again. Look for
+   `R8Q_WIFI_ACCEPTED` and the private logs `wifi-first.log` and `wifi-cold.log`.
+
+The laboratory fixes interface names and uses a single 2.4 GHz channel.
+This validates software behavior under emulation. The Galaxy still needs
+radio power sequencing, the correct PCI device and board data, a regulatory
+database, physical range and interference tests, power management and
+reconnection tests with a real network. Do not deploy these test files.
