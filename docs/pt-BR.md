@@ -28,7 +28,7 @@ ficam fora do escopo.
 ## Como reproduzir
 
 Use Linux com Docker já autorizado, Bash, Make, compilador C, Python 3.11+,
-Git, curl e xz. Reserve cerca de 15 GiB para o laboratório e execute os
+Git, curl, xz, GnuPG, gpgv e dirmngr. Reserve cerca de 15 GiB para o laboratório e execute os
 alvos em sequência. O trabalho mais pesado é feito no notebook.
 
 ```sh
@@ -37,6 +37,7 @@ cd galaxy-s20-fe-linux-arm64
 make test
 make builder
 make lint
+make verify-kernel
 make kernel
 make early
 make pstore

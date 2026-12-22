@@ -25,6 +25,7 @@ case "${1:-}" in
     kernel)
         tree=$("$root/tools/kernel-release")
         download "https://cdn.kernel.org/pub/linux/kernel/v6.x/$tree.tar.xz" kernel/SHA256SUMS
+        if [[ ${2:-} == --archive-only ]]; then exit 0; fi
         if [[ ! -d $tree ]]; then
             tar -xf "$tree.tar.xz" -C "$scratch"
             mv "$scratch/$tree" .

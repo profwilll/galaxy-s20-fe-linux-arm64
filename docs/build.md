@@ -11,6 +11,7 @@ make test
 make builder
 make lint
 make health
+make verify-kernel
 make dtb
 make kernel
 ```
@@ -32,9 +33,16 @@ kernel targets that share the output directory.
 - [Linux 6.18.70](https://cdn.kernel.org/pub/linux/kernel/v6.x/) is pinned in
   [kernel/SHA256SUMS](../kernel/SHA256SUMS). The fetcher checks the archive
   on every invocation and reuses an existing extracted tree. For a pristine
-  reproduction use a fresh clone. Review new release signatures against
-  [kernel.org guidance](https://www.kernel.org/signature.html) before changing
-  a pin. Hash matching alone does not authenticate a maintainer.
+  reproduction use a fresh clone. Run `make verify-kernel` before extraction
+  for an additional check of the release signature. It needs GnuPG, gpgv,
+  dirmngr, GNU timeout and access to kernel.org. It fetches the detached
+  signature, retrieves the stable maintainer key by WKD into an ephemeral
+  keyring and checks the uncompressed tar stream with gpgv. The expected
+  signing fingerprint is `647F28654894E3BD457199BE38DBBDC86092693E`.
+  The script never imports keys into your normal keyring. Independently
+  review the [kernel.org signing guidance](https://www.kernel.org/signature.html)
+  and release signer when updating either pin. The checksum still applies
+  on every build, including builds without a live WKD connection.
 - [The build script](../tools/kernel) filters the arm64 defconfig for Qualcomm,
   excludes optional module entries and applies the
   [headless fragment](../kernel/headless.config). Kconfig resolves the result.

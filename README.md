@@ -28,7 +28,7 @@ are distributed here.
 ## Reproduce the lab
 
 Use an ordinary Linux account with a working Docker Engine, Python 3.11+,
-GNU Make, a C compiler, Git, Bash, curl and xz. Read the [build notes](docs/build.md)
+GNU Make, a C compiler, Git, Bash, curl, xz, GnuPG, gpgv and dirmngr. Read the [build notes](docs/build.md)
 and allow about 15 GiB free. The following commands require no phone.
 
 ```sh
@@ -37,6 +37,7 @@ cd galaxy-s20-fe-linux-arm64
 make test
 make builder
 make lint
+make verify-kernel
 make kernel
 make early
 make pstore

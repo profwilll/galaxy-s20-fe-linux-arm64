@@ -1,0 +1,27 @@
+#!/bin/bash
+# Verify the uncompressed release tar via kernel.org WKD without user keyrings.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+tools/fetch kernel --archive-only
+tree=$(tools/kernel-release)
+fingerprint=647F28654894E3BD457199BE38DBBDC86092693E
+GNUPGHOME=$(mktemp -d "$PWD/.local/check-key.XXXXXXXX")
+export GNUPGHOME
+cleanup_check_key() {
+    gpgconf --homedir "$GNUPGHOME" --kill all || true
+    rm -rf -- "$GNUPGHOME"
+}
+trap cleanup_check_key EXIT
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error \
+    --location --retry 2 --connect-timeout 15 --max-time 90 --max-filesize 65536 \
+    "https://cdn.kernel.org/pub/linux/kernel/v6.x/$tree.tar.sign" -o "$GNUPGHOME/release.sign"
+timeout 60 gpg --no-options --batch --auto-key-locate clear,wkd \
+    --locate-external-keys gregkh@kernel.org >/dev/null
+gpg --no-options --batch --export "$fingerprint" >"$GNUPGHOME/maintainer.gpg"
+test -s "$GNUPGHOME/maintainer.gpg"
+xz -dc ".local/sources/$tree.tar.xz" | gpgv --status-fd 1 \
+    --keyring "$GNUPGHOME/maintainer.gpg" "$GNUPGHOME/release.sign" - >"$GNUPGHOME/status"
+awk -v key="$fingerprint" '$1=="[GNUPG:]" && $2=="VALIDSIG" && $3==key {valid=1}
+    END {exit !valid}' "$GNUPGHOME/status"
+echo "Verified $tree release signature from $fingerprint"
