@@ -205,6 +205,14 @@ availability, phone power use or long-term reliability.
 
 ## Emulated USB recovery link
 
+The [diskless serial experiment](diagnostics.md#usb-serial-diagnostics-without-a-root-disk)
+transferred two complete 4 MiB test results over ACM at guest uptimes 5
+and 10 seconds. The initial run logged a dummy host controller timer with
+no pending requests during teardown. With a one-second pause between
+closing the ports and detaching, the repeat delivered both reports at
+5 and 11 seconds without that message. It ended with
+`R8Q_EARLY_USB_ACCEPTED`. Both ends were emulated.
+
 The dedicated `6.18.70-r8q-usb-lab` build booted on the same ARM64 virtual
 machine. The internal dummy host controller bound both functions. A serial
 marker traversed ACM. NCM delivered three of three ICMP replies in each

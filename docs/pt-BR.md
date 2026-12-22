@@ -26,7 +26,9 @@ ficam fora do escopo.
   e uma partida a frio na VM. O SSH aceitou a chave do operador e recusou
   root e uma chave estranha. O histórico Git, os registros e o progresso
   de uma tarefa sobreviveram. O laboratório também verificou comunicação
-  serial e uma sessão SSH por uma rede USB inteiramente virtual.
+  serial e uma sessão SSH por uma rede USB inteiramente virtual. Antes de
+  carregar o Debian, uma VM sem disco transmitiu dois diagnósticos por
+  USB serial, com uma desconexão e uma reconexão entre as amostras.
 - Na VM, o Codex concluiu 16 tarefas supervisionadas, 13 durante a janela
   de uma hora. O cliente executou uma ferramenta real para ler um arquivo
   aleatório. O provedor local simulado conferiu o resultado. A integração
@@ -64,6 +66,7 @@ make verify-artifacts
 make vm
 # Ensaio opcional com um kernel separado para simular o barramento USB
 make usb-kernel
+make early-usb
 make vm-usb
 # Comparação de duas descrições de hardware da LineageOS
 make reference-dt memory-map

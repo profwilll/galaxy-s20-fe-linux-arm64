@@ -56,7 +56,7 @@ for Debian, service checks, agent tests and longer observations. The
 | Compare boot artifacts with the published hashes | `make rootfs verify-artifacts` |
 | Inspect the downstream memory reservations | `make reference-dt memory-map` |
 | Verify persistence and offline command-line clients for an hour | `make rootfs vm-clients MINUTES=60` (requires Node 22 and npm 10) |
-| Serial and SSH through emulated USB | `make rootfs usb-kernel vm-usb` |
+| Diskless USB diagnostics and SSH over a second emulated USB link | `make usb-kernel early-usb rootfs vm-usb` |
 | Restart a Tailscale peer | `make rootfs vm-tailnet` |
 | Exercise SSH during Wi-Fi loss and recovery | `make rootfs wifi-kernel vm-wifi vm-wifi-tailnet` |
 

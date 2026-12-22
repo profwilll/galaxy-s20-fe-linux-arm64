@@ -48,6 +48,32 @@ real kernel experiment, resolve the conflicting memory maps in the
 channel. A console reported by a kernel source file does not establish
 physical access to a UART or its signal voltage.
 
+## USB serial diagnostics without a root disk
+
+```sh
+make usb-kernel
+make early-usb
+```
+
+The [test init](../lab/early-usb-init) requires the virtual board, the
+USB lab kernel, an explicit test flag, a dummy controller and no VirtIO
+root disk. It uses [configfs](https://docs.kernel.org/usb/gadget_configfs.html)
+to create one [serial function](https://docs.kernel.org/usb/gadget_serial.html)
+on the internal controller. The simulated device writes a health report to
+`ttyGS0`. The simulated workstation reads it from `ttyACM0` with a timeout.
+Both ports run in raw mode. The guest compares the complete JSON line
+byte for byte, closes the ports, detaches and waits for the host device
+node to disappear. It repeats the process on the same boot.
+
+The [controller](../lab/early_usb.py) requires both transfers in order, newer
+uptime on the second one and a successful memory test in each. Expect
+`R8Q_EARLY_USB_ACCEPTED`. The test uses no login, network, real USB device
+or firmware. Its archive `early-usb.cpio.gz` is separate from the normal
+early image. An actual phone implementation still needs a working DWC3
+controller, correct port role and PHY, approved USB identifiers, an
+independent host receiver and verified electrical behavior. No hardware
+controller is selected by this experiment.
+
 ## Offline CPU temperature checks
 
 Both `make dtb` and `make kernel` inspect the headless DTB. The

@@ -1,0 +1,9 @@
+#!/bin/bash
+# A separate virtual init, never appended to the normal archive.
+set -euo pipefail
+cd /work
+/repo/tests/usb-kernel.sh /work/usb-kernel
+sed 's|/repo/kernel/init |/repo/lab/early-usb-init |' /repo/kernel/initramfs.list >early-usb.list
+grep -Fxq 'file /init /repo/lab/early-usb-init 0755 0 0' early-usb.list
+./gen_init_cpio -t 1797724800 early-usb.list | gzip -n -9 >early-usb.cpio.gz
+python3 /repo/lab/early_usb.py
