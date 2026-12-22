@@ -198,6 +198,40 @@ Exit status 1 is expected for that comparison. Review the
 The two QEMU targets use the experimental Image with **virt's own DT**.
 The server test checks the exact release over SSH after each boot.
 
+## Validate device trees against the kernel's schemas
+
+After the regular builder and board kernel, run
+
+```sh
+make schema-builder
+make board-schemas
+```
+
+The optional [builder extension](../buildenv/schema.Dockerfile) checks
+the original Debian package versions plus [nine additional packages](../buildenv/schema-extra.lock).
+[dt-schema 2026.12](https://pypi.org/project/dtschema/2026.12/) runs
+from a pinned wheel in a temporary directory. The checker processes the
+full [Linux binding set](https://docs.kernel.org/devicetree/bindings/writing-schema.html)
+and validates the compiled upstream and headless DTBs. It does not try
+to build all upstream examples or lint the YAML documents.
+
+The [test](../tools/board_schemas.py) first requires the two known
+diagnostics on each original input and confirms that the video codec
+is disabled. [Linux 6.18.70](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L4318-L4349)
+lists four power domains, including MMCX. Its [binding](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/Documentation/devicetree/bindings/media/qcom%2Csm8250-venus.yaml#L23-L32)
+allows at most three. The test then makes a separate copy of all bindings
+and substitutes only the [upstream correction](https://github.com/torvalds/linux/commit/ab128251dace7f234f69a51bbe3d0b40ed9814c6)
+for that schema. Both unmodified DTBs must now have no diagnostics.
+A third, disposable DTB with an incorrect fourth domain name must produce
+the corresponding schema error.
+
+The original kernel sources and binaries stay unchanged. Expect
+`R8Q_BOARD_SCHEMAS_ACCEPTED` and five JSON reports under
+`.local/work/board-kernel`. Revisit the diagnostic expectations and
+[the pins](../lab/dtschema.sha256) when changing either release.
+Schema checks can find invalid properties. They cannot check board
+identity, bootloader overlay selection or electrical behavior.
+
 ## Optional direct local Wi-Fi check
 
 On Linux the ADB phone and the workstation's active `wl*` interface must be

@@ -48,6 +48,14 @@ board-audit:
 board-early: board-audit initramfs
 	tools/builder python3 lab/vm.py board-early
 
+.PHONY: schema-builder board-schemas
+schema-builder:
+	docker build --pull=false -f buildenv/schema.Dockerfile -t r8q-schema:trixie buildenv
+
+board-schemas: board-audit
+	tools/fetch schemas
+	tools/builder --schemas python3 tools/board_schemas.py
+
 .PHONY: vm-bindings
 vm-bindings: board-audit initramfs
 	tools/builder tools/test-bindings

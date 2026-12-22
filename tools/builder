@@ -10,6 +10,11 @@ trap 'rm -rf -- "$accounts"' EXIT
 printf 'root:x:0:0:root:/root:/bin/sh\nlab:x:%s:%s:lab:/tmp:/bin/bash\n' \
     "$(id -u)" "$(id -g)" > "$accounts/passwd"
 printf 'root:x:0:\nlab:x:%s:\n' "$(id -g)" > "$accounts/group"
+image=r8q-lab:trixie
+if [[ ${1:-} == --schemas ]]; then
+    image=r8q-schema:trixie
+    shift
+fi
 options=(--rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges
          --user "$(id -u):$(id -g)" --read-only --tmpfs "/tmp:rw,nosuid,nodev,exec,size=512m"
          --cpus "${LAB_CPUS:-2}" --memory "${LAB_MEMORY:-2400m}" --pids-limit 512
@@ -20,4 +25,4 @@ for tree in kernel tools tests src config lab; do
 done
 docker run "${options[@]}" -v "$PWD/$accounts/passwd:/etc/passwd:ro" \
     -v "$PWD/$accounts/group:/etc/group:ro" -v "$PWD/.local/sources:/sources:ro" \
-    -v "$PWD/.local/work:/work:rw" r8q-lab:trixie "$@"
+    -v "$PWD/.local/work:/work:rw" "$image" "$@"

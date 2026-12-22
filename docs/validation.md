@@ -181,6 +181,25 @@ build from the third reference tree with a separately extracted source
 archive. The config, Image, built-in metadata, upstream DTB and headless
 DTB digests agreed. The QEMU boot and eight base comparisons passed again.
 
+### Linux binding validation
+
+With [dt-schema 2026.12](build.md#validate-device-trees-against-the-kernels-schemas),
+the original and headless DTBs each had two errors in the unchanged,
+disabled SM8250 Venus video codec. Linux 6.18.70's binding allowed
+three power domains. The DTS described four. In a separate copy of
+the full schema set, changing just the Venus binding to the
+[upstream correction](https://github.com/torvalds/linux/commit/ab128251dace7f234f69a51bbe3d0b40ed9814c6)
+reduced both counts to zero. The kernel objects, DTBs and downloaded
+sources were left unchanged.
+
+The first negative control caught a mistake in the checker. The
+validator reports the offending array index as integer 3, while the
+checker expected a string. With the parser fixed, a 240-second run
+reproduced the four counts. The malformed copy raised exactly one
+diagnostic for the fourth domain name. The final result was
+`R8Q_BOARD_SCHEMAS_ACCEPTED`. This is a comparison against two
+schema sets. The two original diagnostics remain visible in the logs.
+
 ### Driver links in a diskless guest
 
 The first [driver link probe](diagnostics.md#inspect-driver-bindings-without-a-root-disk)

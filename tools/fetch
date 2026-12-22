@@ -31,6 +31,10 @@ case "${1:-}" in
             mv "$scratch/$tree" .
         fi
         ;;
+    schemas)
+        download https://files.pythonhosted.org/packages/79/2f/e87e8a538e4d877033699342ae17acce6265c88422e98005e25349bd4fa9/dtschema-2026.12-py3-none-any.whl lab/dtschema.sha256
+        download https://raw.githubusercontent.com/torvalds/linux/ab128251dace7f234f69a51bbe3d0b40ed9814c6/Documentation/devicetree/bindings/media/qcom,sm8250-venus.yaml lab/dtschema.sha256
+        ;;
     regdb)
         read -r _ package <"$root/lab/regdb.sha256"
         [[ $package =~ ^wireless-regdb_[a-zA-Z0-9.~+-]+_all[.]deb$ ]]
@@ -44,5 +48,5 @@ case "${1:-}" in
         download https://github.com/akitaonrails/ai-memory/releases/download/v2.6.0/ai-memory-linux-aarch64.tar.gz lab/SHA256SUMS
         download https://github.com/supabase/cli/releases/download/v3.1.0/supabase_3.1.0_linux_arm64.tar.gz lab/SHA256SUMS
         ;;
-    *) echo "usage: tools/fetch kernel|server|clients|regdb" >&2; exit 2 ;;
+    *) echo "usage: tools/fetch kernel|server|clients|regdb|schemas" >&2; exit 2 ;;
 esac

@@ -2,3 +2,5 @@
 !Dockerfile
 !debian.sources
 !packages.lock
+!schema.Dockerfile
+!schema-extra.lock

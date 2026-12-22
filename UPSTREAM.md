@@ -10,6 +10,7 @@ No project license changes the terms of upstream code, packages or firmware.
 | Source | Use and traceability |
 | --- | --- |
 | Linux stable | [Release digest](kernel/SHA256SUMS), [signature check](tools/verify-kernel) and [source review](docs/research/kernel.md). The board file includes the original GPL-2.0-only r8q tree and disables three DSPs. The downloaded upstream tree remains unmodified. |
+| Board schemas | [dt-schema 2026.12](https://pypi.org/project/dtschema/2026.12/) under its BSD license and a separate [Linux SM8250 Venus binding](https://github.com/torvalds/linux/commit/ab128251dace7f234f69a51bbe3d0b40ed9814c6) under GPL-2.0 or BSD-2-Clause. [Local comparison only](docs/build.md#validate-device-trees-against-the-kernels-schemas), with [pinned hashes](lab/dtschema.sha256). |
 | LineageOS / Samsung Qualcomm | [160 recorded input hashes](kernel/lineage.sha256) and [source commit and merge method](docs/research/lineage-dt.md). Only checksums and build instructions are tracked. Keep the original files and their license headers together when reviewing them locally. |
 | r8q-arch and Mu-Silicium | [Pinned references and limits](docs/research/kernel.md#what-to-reuse-from-the-5g-port). Used for comparison. This project does not bundle their installers, UEFI binaries or charge-control services. |
 | Debian | [Builder packages](buildenv/packages.lock), [ARM64 input digests](lab/debian.sha256) and [snapshot selection](docs/lab.md). Consult each package's copyright file under `/usr/share/doc`. The builder, BusyBox archive and guest disks remain local. |
