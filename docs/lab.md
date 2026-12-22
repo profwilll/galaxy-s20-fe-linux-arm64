@@ -182,6 +182,47 @@ the tool interaction and the durable checkpoint. It excludes the delay
 between tasks. The unit of time is the VM's monotonic clock. Earlier logs
 without these observations remain readable and omit the new measurements.
 
+## Recover a stalled agent and bound repeated failures
+
+After `make rootfs` and `make board-kernel`, run `make vm-watchdog`.
+The client prerequisites apply. The lab uses the same disposable SSH
+and offline model fixtures as the supervised agent test. This profile
+intentionally leaves one **test** unit failed until the VM shuts down.
+
+* The [test job](../lab/guest/watchdog) runs under a dynamic user with
+  the normal [resource limits](../config/etc/systemd/system/r8q-job@.service).
+  A [drop-in](../lab/guest/watchdog.conf) selects
+  [systemd service notifications](https://manpages.debian.org/trixie/systemd/systemd.service.5.en.html).
+  It permits 450 seconds for startup. Only the main process can notify
+  PID 1. The model client does not receive the notification socket.
+* The job runs the real offline CLI, commits its first checkpoint and
+  sends [readiness](https://manpages.debian.org/trixie/libsystemd-dev/sd_notify.3.en.html).
+  It then deliberately stops sending heartbeats. The service watchdog
+  expires after 30 seconds. Systemd terminates the process with SIGTERM
+  and restarts it. A fresh process must complete a second verified task
+  before sending readiness. It checks the durable counter every six
+  seconds, sends heartbeats and proves liveness beyond a full interval.
+* An independent `burst` instance exits with code 42 at every start.
+  The unchanged [unit start limit](https://manpages.debian.org/trixie/systemd/systemd.unit.5.en.html)
+  must stop retries after five starts within 300 seconds.
+
+Acceptance requires `UNIT_RESULT=watchdog` from PID 1, a single restart,
+both checkpoint messages with different process IDs and the live message
+from the current process. The burst job needs five distinct process IDs,
+the manager's [start refusal](https://github.com/systemd/systemd/blob/v257.13/src/core/unit.c#L1811-L1827)
+after the last launch, and the exact retry settings. On the pinned
+systemd 257 build, the [service keeps its previous failure](https://github.com/systemd/systemd/blob/v257.13/src/core/service.c#L2074-L2100)
+when the [new start is refused](https://github.com/systemd/systemd/blob/v257.13/src/core/service.c#L5443-L5455).
+Expect `Result=exit-code`, `ExecMainStatus=42` and `NRestarts=5`.
+The ordinary canary and timer must still advance. Look for `R8Q_WATCHDOG_RECOVERED`, `R8Q_RESTART_LIMIT` and
+`R8Q_WATCHDOG_ACCEPTED`.
+
+The drop-in is confined to the test instance. A production worker must
+send heartbeats on verified progress, handle duplicate work and use
+timeouts sized for its tasks. A service watchdog depends on a working
+kernel and PID 1. This test never opens a hardware watchdog or changes
+the workstation's service manager.
+
 ## Test native development packages offline
 
 Start with the pinned builder, `make kernel`, `make board-kernel` and

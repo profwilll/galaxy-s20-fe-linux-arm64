@@ -346,6 +346,30 @@ of the initial failure was not established. The console also reported
 the mount warning from the previous experiment. The new denial check
 covers one path and one operation. It cannot certify the sandbox.
 
+## Stalled agent and bounded restarts
+
+The first [watchdog run](lab.md#recover-a-stalled-agent-and-bound-repeated-failures)
+confirmed agent recovery but failed the separate retry limit check.
+The check expected `Result=start-limit-hit`. A smaller diagnostic VM
+ran the same exit-42 program through both a symlink and a regular file.
+Each unit ended in the failed state with `Result=exit-code`,
+`ExecMainStatus=42`, `NRestarts=5` and a five-start limit in five minutes.
+The revised test also requires five distinct worker PIDs and a subsequent
+refusal from PID 1. A result string or counter alone cannot satisfy it.
+
+The rerun took 427 seconds including staging and disk checks with
+cached clients. The dedicated 1 GiB profile omitted the unrelated
+developer clients. Both offline Codex tool calls completed. The first
+process stopped reporting progress after checkpoint one. The journal
+recorded the watchdog timeout from PID 1. A single automatic restart
+produced checkpoint two, and the new process remained healthy for
+more than the 30-second watchdog period. The independent failure loop
+hit the expected start limit. The canary advanced from 2 to 7 and
+the longest health interval was 62 seconds. `R8Q_WATCHDOG_RECOVERED`
+and `R8Q_RESTART_LIMIT` preceded a clean shutdown, ext4 check and
+`R8Q_WATCHDOG_ACCEPTED`. This simulates a stall after successful
+persistence. External operations still need idempotency and replay tests.
+
 ## Restore test with two independent installations
 
 The [application recovery drill](lab.md#recovery-onto-a-second-installation)

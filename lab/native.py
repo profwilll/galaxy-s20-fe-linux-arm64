@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise pinned Node or Python packages on an isolated ARM64 installation."""
+"""Exercise development packages or supervised recovery on an isolated ARM64 installation."""
 import argparse
 import os
 from pathlib import Path
@@ -13,7 +13,10 @@ import vm
 
 
 def exercise(directory, mode):
-    if mode == "python":
+    if mode == "watchdog":
+        command = "/etc/r8q/jobs/watchdog check"
+        markers = ["R8Q_WATCHDOG_RECOVERED", "R8Q_RESTART_LIMIT"]
+    elif mode == "python":
         command = "python3 -I /opt/r8q-python/python-check install"
         markers = ["R8Q_PIP_OK", "R8Q_PYTHON_EXTENSIONS_OK", "R8Q_API_REQUESTS_OK", "R8Q_API_RESTART_OK"]
     else:
@@ -33,11 +36,11 @@ def exercise(directory, mode):
             client.checkpoint()
             start = time.monotonic()
             output = client.shell("umask 077; export RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=2; " +
-                                  command, timeout=2700)
+                                  command, timeout=1200 if mode == "watchdog" else 2700)
             acceptance.require_markers(output, markers)
             print(*markers, sep="\n", flush=True)
             elapsed = time.monotonic() - start
-            print(f"Native operation checks completed in {elapsed:.1f}s", flush=True)
+            print(f"{mode} operation checks completed in {elapsed:.1f}s", flush=True)
             # Allow the 30-second canary loop to advance even on a faster host.
             time.sleep(max(0, 35 - elapsed))
             client.checkpoint()
@@ -50,7 +53,7 @@ def exercise(directory, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["native", "python"])
+    parser.add_argument("mode", choices=["native", "python", "watchdog"])
     args = parser.parse_args()
     os.umask(0o077)
     try:

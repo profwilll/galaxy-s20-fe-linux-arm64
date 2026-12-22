@@ -1,0 +1,128 @@
+#!/usr/bin/python3 -I
+"""Run and verify two isolated systemd fault fixtures in the watchdog guest."""
+import json
+import os
+from pathlib import Path
+import runpy
+import socket
+import subprocess
+import sys
+import time
+
+
+def exercise():
+    # The CLI must not inherit the notify socket. Only this process reports progress.
+    address = os.environ.pop("NOTIFY_SOCKET")
+    if address.startswith("@"):
+        address = "\0" + address[1:]
+    if int(os.environ.pop("WATCHDOG_USEC")) != 30_000_000:
+        raise ValueError("Incorrect watchdog interval")
+    if int(os.environ.pop("WATCHDOG_PID", str(os.getpid()))) != os.getpid():
+        raise ValueError("Wrong watchdog process")
+    run = runpy.run_path("/usr/local/libexec/r8q-lab-job")["run_once"]
+    count = run(Path("completed"))
+    if count not in (1, 2):
+        raise ValueError("Unexpected agent execution")
+    print(f"R8Q_COMMIT {count}", flush=True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+        channel.connect(address)
+        channel.send(b"READY=1\nWATCHDOG=1")
+        if count == 1:
+            # Fault injection after a verified task and durable checkpoint.
+            time.sleep(600)
+            raise RuntimeError("Watchdog never fired")
+        start = time.monotonic()
+        live = False
+        while True:
+            time.sleep(6)
+            if Path("completed").read_text() != "2\n":
+                raise ValueError("Lost checkpoint")
+            channel.send(b"WATCHDOG=1")
+            if not live and time.monotonic() - start > 36:
+                print("R8Q_LIVE", flush=True)
+                live = True
+
+
+def validate(state, journal):
+    expected = {"NRestarts": "1", "Result": "success", "ActiveState": "active",
+                "WatchdogUSec": "30s", "UnitFileState": "enabled"}
+    if not expected.items() <= state.items():
+        raise ValueError("Missing recovery or unexpected restart")
+    active = state["MainPID"]
+    events = []
+    for row in journal:
+        pid = row.get("_PID")
+        if pid == "1" and row.get("UNIT_RESULT") == "watchdog":
+            events.append((pid, "timeout"))
+        elif str(row.get("MESSAGE", "")).startswith(("R8Q_COMMIT", "R8Q_LIVE")):
+            events.append((pid, row["MESSAGE"]))
+    if (not events or not events[0][0] or events[0][0] in ("1", active) or int(active) <= 1
+            or events != [(events[0][0], "R8Q_COMMIT 1"), ("1", "timeout"),
+                          (active, "R8Q_COMMIT 2"), (active, "R8Q_LIVE")]):
+        raise ValueError("Missing timeout or inconsistent checkpoint sequence")
+
+
+def validate_burst(state, journal):
+    expected = {"ActiveState": "failed", "Result": "exit-code", "UnitFileState": "enabled",
+                "ExecMainStatus": "42", "StartLimitBurst": "5", "NRestarts": "5",
+                "StartLimitIntervalUSec": "5min"}
+    pids = []
+    stopped = False
+    for row in journal:
+        message = row.get("MESSAGE", "")
+        if message == "R8Q_CRASH":
+            if stopped:
+                raise ValueError("Another worker launched after the limit")
+            pids.append(row.get("_PID"))
+        elif row.get("_PID") == "1" and str(message).endswith("Start request repeated too quickly."):
+            if stopped:
+                raise ValueError("Multiple start refusals")
+            stopped = True
+    if (not expected.items() <= state.items() or not stopped or len(pids) != 5
+            or len(set(pids)) != 5 or not all(pids) or "1" in pids):
+        raise ValueError(f"Unexpected burst evidence {state}, launches={len(pids)}, blocked={stopped}")
+
+
+def inspect(job):
+    unit = "r8q-job@" + job + ".service"
+    fields = ("ActiveState,UnitFileState,NRestarts,Result,MainPID,WatchdogUSec,"
+              "StartLimitIntervalUSec,StartLimitBurst,ExecMainStatus")
+    out = subprocess.check_output(["systemctl", "show", "-p", fields, unit], text=True, timeout=30)
+    logs = subprocess.check_output(["journalctl", "-b", "-u", unit, "-o", "json", "--no-pager",
+                                    "--output-fields=MESSAGE,_PID,UNIT_RESULT"], text=True, timeout=30)
+    return dict(line.split("=", 1) for line in out.splitlines()), [json.loads(line) for line in logs.splitlines()]
+
+
+def check():
+    deadline = time.monotonic() + 1050
+    while time.monotonic() < deadline:
+        status, events = inspect("watchdog")
+        if int(status["NRestarts"]) > 1 or status["ActiveState"] == "failed":
+            raise ValueError("Unplanned failure during watchdog test")
+        if any(event.get("MESSAGE") == "R8Q_LIVE" for event in events):
+            validate(status, events)
+            validate_burst(*inspect("burst"))
+            print("R8Q_WATCHDOG_RECOVERED\nR8Q_RESTART_LIMIT")
+            return
+        time.sleep(6)
+    raise TimeoutError("No stable restarted process")
+
+
+def main():
+    if (os.geteuid() == 0 or not {"r8q.lab", "r8q.watchdog_test"} <= set(Path("/proc/cmdline").read_text().split())
+            or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")):
+        sys.exit("Only for the non-root watchdog VM test")
+    name = Path(sys.argv[0]).name
+    if sys.argv[1:] == ["check"] and name == "watchdog":
+        check()
+    elif len(sys.argv) == 1 and name == "burst":
+        print("R8Q_CRASH", flush=True)
+        sys.exit(42)
+    elif len(sys.argv) == 1 and name == "watchdog":
+        exercise()
+    else:
+        sys.exit("Unknown watchdog test")
+
+
+if __name__ == "__main__":
+    main()

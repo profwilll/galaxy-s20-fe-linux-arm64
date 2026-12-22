@@ -152,6 +152,11 @@ vm-python: board-audit health
 	python3 tools/native_packages.py --python --fetch
 	tools/builder python3 lab/native.py python
 
+.PHONY: vm-watchdog
+vm-watchdog: board-audit health clients
+	tools/fetch server
+	tools/builder python3 lab/native.py watchdog
+
 .PHONY: vm-interrupt
 vm-interrupt: board-audit health
 	tools/fetch server
