@@ -72,6 +72,35 @@ after reconnecting. These tests demonstrate physical access and two normal
 returns to stock Android. No restore was attempted. The screen's account,
 management and rollback details are kept private.
 
+## Reproduction
+
+The stable Linux 6.18.70 release signature verified with the pinned key
+`647F28654894E3BD457199BE38DBBDC86092693E`. See [the verification
+procedure](build.md#inputs-and-outputs). A second build used a public
+checkout at `843b1e8`, a fresh extraction of the same tarball and the same
+compiler environment on the Lenovo. A bytewise comparison found all six
+outputs identical. The machine used GCC 14.2.0-19cross1, binutils 2.44-3
+and device-tree-compiler 1.7.2-2+b1. A separate rebuild of the Docker
+environment using dated Debian archives matched all 267 package versions.
+
+| Artifact | Bytes | SHA-256 prefix |
+| --- | ---: | --- |
+| Resolved kernel configuration | 188,963 | `a9dc8353ce96e895` |
+| Raw ARM64 Image | 30,638,592 | `dc6ccebf0a84fb67` |
+| Upstream r8q DTB | 111,954 | `93b7f379dfa1aaf7` |
+| Headless DTB | 111,808 | `f42ece722aa1841c` |
+| Diagnostic initramfs | 1,315,727 | `e0f8255c4c45e34c` |
+| Static health utility | 663,544 | `e97e59a7988ebd24` |
+
+The [full digest list](../lab/reproduction.sha256) is checked with
+`make verify-artifacts`. A separate checkout at `6519151` fetched the
+Debian packages again and installed the guest independently. The second
+stage completed in about 1,285 guest seconds. Its manifest was byte-identical
+to the first, with SHA-256 prefix `8b838089c9664b31`. It also passed the
+identity, ext4 journal and filesystem checks. Filesystem metadata and
+per-instance secrets vary. These tests do not establish bitwise identity
+of virtual disks or equivalence on other build hosts.
+
 ## Diskless Linux 6.18.70 under QEMU
 
 The cross-compiled Image booted on QEMU virt. The virtual serial console

@@ -92,3 +92,7 @@ runtime-test provider-test: clients
 .PHONY: memory-map
 memory-map:
 	tools/builder sh -ec 'tests/headless.sh /work/kernel/sm8250-samsung-r8q-headless.dtb; tests/reference.sh /work/reference; python3 tests/test_memory_map.py; python3 tools/memory_map.py'
+
+.PHONY: verify-artifacts
+verify-artifacts:
+	tools/builder sh -ec 'cd /work; sha256sum --check --strict /repo/lab/reproduction.sha256'

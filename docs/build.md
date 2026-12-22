@@ -16,17 +16,35 @@ make dtb
 make kernel
 ```
 
-The builder is Debian 13 pinned by image digest. Its compiler and QEMU packages
-come from Debian's signed repositories and may receive updates. The exact
-resolved versions are saved with each full build. The regular build container
-runs as the caller without networking, extra capabilities, a Docker socket or
-ADB. Its source mounts are read-only. The Debian foreign bootstrap runs in a
-separate networked disposable container with no host mounts. No privileged
-container or host binfmt registration is needed.
+The builder targets x86-64 Linux. Its Debian 13 base is pinned by image digest.
+The [APT sources](../buildenv/debian.sources) use the Debian and Debian security
+[snapshots](https://snapshot.debian.org/) at 20261220T000000Z. Apt requires
+the Debian archive signatures and package hashes. Metadata expiration is
+disabled only for these two historical sources inside the build image.
+The build compares the full installed package list with the
+[267 recorded versions](../buildenv/packages.lock) and stops on drift.
+Refresh the base, snapshots, package list and measured outputs together
+after reviewing changes. Use current, supported packages for a deployment.
+
+The regular build container runs as the caller without networking, extra
+capabilities, a Docker socket or ADB. Its source mounts are read-only. The
+Debian foreign bootstrap runs in a separate networked disposable container
+with no host mounts. No privileged container or host binfmt registration
+is needed.
 
 `JOBS=2`, `LAB_CPUS=2` and `LAB_MEMORY=2400m` are the defaults for the offline
 builder. Lower the CPU limits if the workstation is busy. Avoid concurrent
 kernel targets that share the output directory.
+
+## Compare a reproduction
+
+After `make kernel`, `make early` and `make rootfs`, run `make verify-artifacts`.
+This checks the [recorded SHA-256 values](../lab/reproduction.sha256) for
+the kernel, both device trees, resolved kernel configuration, early archive,
+health utility and the build and guest package manifests. Build from a clean
+checkout and investigate any mismatch. Do not overwrite expected digests
+just to make the comparison succeed. The reference does not include a raw
+filesystem or any key material. See [the measured results](validation.md#reproduction).
 
 ## Inputs and outputs
 
