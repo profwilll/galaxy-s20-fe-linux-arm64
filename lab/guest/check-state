@@ -22,14 +22,28 @@ def require(condition, message):
 
 
 def agent_status(logs, uptime):
-    results = [(int(n), int(at)) for n, at in re.findall(
-        r"^R8Q_AGENT_OK runs=(\d+) uptime=(\d+)$", logs, re.MULTILINE)]
+    results = [(int(n), int(at), int(ms)) for n, at, ms in re.findall(
+        r"^R8Q_AGENT_OK runs=(\d+) uptime=(\d+) elapsed_ms=(\d+)$", logs, re.MULTILINE)]
     require(results, "no completed agent task")
-    for (old, previous), (new, current) in zip(results, results[1:]):
+    require(all(ms > 0 for _, _, ms in results), "missing task duration")
+    for (old, previous, _), (new, current, _) in zip(results, results[1:]):
         require(new == old + 1 and current > previous, "inconsistent agent history")
-    count, last = results[-1]
+    count, last, elapsed_ms = results[-1]
     require(count > 0 and 0 <= uptime - last <= 630, "agent result missing or stale")
-    return count
+    return count, elapsed_ms
+
+
+def timer_status(records, uptime):
+    require(records, "timer has not collected any data")
+    times = [record.get("uptime_s") for record in records]
+    require(all(type(stamp) is int and stamp >= 0 for stamp in times), "invalid timer timestamps")
+    require(all(r.get("arch") == "aarch64" and type(r.get("mem_available_kib")) is int
+                and r["mem_available_kib"] > 0 for r in records), "invalid health sample")
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    require(all(0 < gap <= 100 for gap in gaps), "inconsistent or interrupted health history")
+    age = uptime - times[-1]
+    require(0 <= age <= 100, "health timer data is stale")
+    return age, max(gaps, default=0)
 
 
 def resource_status(group):
@@ -84,17 +98,15 @@ def check():
     jobs = re.findall(r"^R8Q_JOB_OK runs=(\d+) result=333383335000$", logs, re.MULTILINE)
     require(jobs, "no successful canary result")
     records = [json.loads(line) for line in logs.splitlines() if line.startswith('{"arch":')]
-    require(records, "timer has not collected any data")
-    age = int(float(Path("/proc/uptime").read_text().split()[0])) - records[-1]["uptime_s"]
-    require(0 <= age <= 100, "health timer data is stale")
+    age, gap = timer_status(records, int(float(Path("/proc/uptime").read_text().split()[0])))
     require(Path("/dev/net/tun").is_char_device() and Path("/sys/class/net/tailscale0").is_dir(),
             "Tailscale TUN is not present")
-    completed = 0
+    completed, elapsed_ms = 0, 0
     if clients:
         activity = output("journalctl", "-b", "-u", AGENT, "-o", "cat", "--no-pager")
-        completed = agent_status(activity, int(float(Path("/proc/uptime").read_text().split()[0])))
+        completed, elapsed_ms = agent_status(activity, int(float(Path("/proc/uptime").read_text().split()[0])))
     print(json.dumps({"runs": int(jobs[-1]), "agent_runs": completed, "agent_metrics": agent,
-                      "samples": len(records), "last_sample_age_s": age,
+                      "samples": len(records), "age_s": age, "max_gap_s": gap, "agent_ms": elapsed_ms,
                       "available_kib": records[-1]["mem_available_kib"]}))
 
 

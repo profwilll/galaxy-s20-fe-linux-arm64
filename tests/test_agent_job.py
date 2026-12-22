@@ -60,11 +60,13 @@ class AgentJobTest(unittest.TestCase):
     def test_job_result_must_be_fresh_and_consistent(self):
         state = runpy.run_path(str(GUEST / "check-state"))
         check = state["agent_status"]
-        self.assertEqual(check("R8Q_AGENT_OK runs=2 uptime=8\nR8Q_AGENT_OK runs=3 uptime=325", 330), 3)
-        for sample in ("", "R8Q_AGENT_OK runs=3 uptime=400",
-                       "R8Q_AGENT_OK runs=2 uptime=8\nR8Q_AGENT_OK runs=2 uptime=9",
-                       "R8Q_AGENT_OK runs=2 uptime=8\nR8Q_AGENT_OK runs=4 uptime=25"):
+        first = "R8Q_AGENT_OK runs=2 uptime=8 elapsed_ms=7000"
+        last = "R8Q_AGENT_OK runs=3 uptime=325 elapsed_ms=60500"
+        self.assertEqual(check(first + "\n" + last, 330), (3, 60500))
+        for sample in ("", last.replace("325", "400"), last.replace("60500", "0"),
+                       first + "\n" + last.replace("runs=3", "runs=2"),
+                       first + "\n" + last.replace("runs=3", "runs=4")):
             with self.subTest(sample=sample), self.assertRaises(SystemExit):
                 check(sample, 330)
         with self.assertRaises(SystemExit):
-            check("R8Q_AGENT_OK runs=9 uptime=8", 1000)
+            check(first, 1000)

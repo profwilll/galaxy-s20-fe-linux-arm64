@@ -12,12 +12,49 @@ HISTORY = "Previous boot journal, repository and job state persisted."
 DONE = "R8Q_VM_ACCEPTED"
 LOCAL_TESTS = ["Codex sandbox denied a write to the test workspace.", "R8Q_GH_CONFIG_OK",
                "R8Q_VERCEL_PREF_OK", "R8Q_SUPABASE_PROJECT_OK", "R8Q_AI_MEMORY_OK"]
+TIMING_FIELDS = {"samples", "age_s", "max_gap_s", "ram_us", "agent_ms"}
 FIELDS = {"peak_kib", "peak_tasks", "cpu_us", "throttled_us", "high_events", "max_events"}
 
 
 def require(condition):
     if not condition:
         raise ValueError("Expected a single complete run with continuous progress")
+
+
+def counters(payload, fields):
+    row = json.loads(payload)
+    require(isinstance(row, dict) and set(row) == fields)
+    require(all(type(value) is int and value >= 0 for value in row.values()))
+    return row
+
+
+def distribution(measurements):
+    # The nearest-rank rule is also meaningful when only one task completed.
+    ordered = sorted(measurements)
+    count = len(ordered)
+    return {"count": count, "p50": ordered[(count - 1) // 2],
+            "p95": ordered[(95 * count - 1) // 100], "max": ordered[-1]}
+
+
+def timer_report(observations, agents):
+    period = observations[2:]
+    require(all(a["samples"] <= b["samples"] and a["max_gap_s"] <= b["max_gap_s"]
+                for a, b in zip(period, period[1:])))
+    result = {"timer_advance": period[-1]["samples"] - period[0]["samples"],
+              "max_timer_gap_s": period[-1]["max_gap_s"],
+              "max_sample_age_s": max(row["age_s"] for row in period),
+              "ram_us": distribution(row["ram_us"] for row in period)}
+    if agents:
+        completed = []
+        for index, (before, after) in enumerate(zip(agents[2:], agents[3:]), 1):
+            require(after - before in (0, 1))
+            if after > before:
+                completed.append(period[index]["agent_ms"])
+            else:
+                require(period[index]["agent_ms"] == period[index - 1]["agent_ms"])
+        if completed:
+            result["agent_ms"] = distribution(completed)
+    return result
 
 
 def report(text):
@@ -27,7 +64,7 @@ def report(text):
     metrics = any(line.startswith("Agent cgroup ") for line in lines)
     require(clients or not metrics)
     boots, jobs, memory, agents, usage, times = {}, [], [], [], [], []
-    events = []
+    events, observations = [], []
     for line in lines:
         if line in (AUTH, ACTIVE, HISTORY, "R8Q_SEED_OK", "R8Q_CODEX_TOOL_OK", *LOCAL_TESTS):
             events.append(line)
@@ -39,10 +76,13 @@ def report(text):
             agents.append(int(match[1]))
         elif line.startswith("Agent cgroup "):
             events.append("metrics")
-            row = json.loads(line.removeprefix("Agent cgroup "))
-            require(isinstance(row, dict) and set(row) == FIELDS)
-            require(all(type(value) is int and value >= 0 for value in row.values()))
-            usage.append(row)
+            usage.append(counters(line.removeprefix("Agent cgroup "), FIELDS))
+        elif line.startswith("Observation "):
+            events.append("timing")
+            row = counters(line.removeprefix("Observation "), TIMING_FIELDS)
+            require(0 < row["samples"] and row["age_s"] <= 100 and row["max_gap_s"] <= 100)
+            require(row["ram_us"] > 0 and bool(row["agent_ms"]) == clients)
+            observations.append(row)
         elif match := re.fullmatch(r"Job checkpoint (\d+), free estimate (\d+) KiB", line):
             events.append("job")
             jobs.append(int(match[1]))
@@ -53,7 +93,8 @@ def report(text):
     require(len(times) == 1)
     minutes, duration = times[0]
     require(1 <= minutes <= 1440 and minutes * 60 <= duration < (minutes + 1) * 60)
-    point = (["agent"] if clients else []) + (["metrics"] if metrics else []) + ["job"]
+    point = (["agent"] if clients else []) + (["metrics"] if metrics else [])
+    point += (["timing"] if observations else []) + ["job"]
     expected = ["R8Q_SEED_OK", "first", AUTH, ACTIVE, *point]
     if clients:
         expected.append("R8Q_CODEX_TOOL_OK")
@@ -84,6 +125,8 @@ def report(text):
         for name in ("cpu_us", "throttled_us", "high_events", "max_events"):
             cold["agent_delta_" + name] = usage[-1][name] - usage[2][name]
         result["local_client_checks"] = True
+    if observations:
+        cold.update(timer_report(observations, agents))
     return result
 
 

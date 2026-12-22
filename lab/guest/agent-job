@@ -50,9 +50,11 @@ def main():
             or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")):
         sys.exit("Only run as a non-root job in the client VM")
     while True:
+        started = time.monotonic_ns()
         count = run_once(Path("completed"))
+        elapsed_ms = (time.monotonic_ns() - started) // 1_000_000
         uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
-        print(f"R8Q_AGENT_OK runs={count} uptime={uptime}", flush=True)
+        print(f"R8Q_AGENT_OK runs={count} uptime={uptime} elapsed_ms={elapsed_ms}", flush=True)
         time.sleep(240)
 
 

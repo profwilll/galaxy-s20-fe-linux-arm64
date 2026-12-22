@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -6,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import soak_report as soak
 
 
-def sample(*, clients=True, telemetry=False):
+def sample(*, clients=True, telemetry=False, timed=False):
     lines = ["This line contains private information", "R8Q_SEED_OK"]
     for index, phase in enumerate(("first", "reboot", "cold", None), 1):
         if phase:
@@ -19,6 +20,10 @@ def sample(*, clients=True, telemetry=False):
             if telemetry:
                 lines.append('Agent cgroup {"peak_kib":8000,"peak_tasks":11,"cpu_us":5000,'
                              '"throttled_us":200,"high_events":0,"max_events":0}')
+        if timed:
+            lines.append('Observation ' + json.dumps(
+                dict(samples=index, age_s=14, max_gap_s=61, ram_us=1000 * index,
+                     agent_ms=index * 3000 if clients else 0)))
         lines.append(f"Job checkpoint {index}, free estimate {200-index} KiB")
         if clients and phase == "first":
             lines.append("R8Q_CODEX_TOOL_OK")
@@ -49,6 +54,26 @@ class SoakReport(unittest.TestCase):
         for marker in ["Agent cgroup ", *soak.LOCAL_TESTS, '"peak_tasks":11']:
             with self.subTest(marker=marker), self.assertRaises(ValueError):
                 soak.report(log.replace(marker, "Missing ", 1))
+
+    def test_window_timings_exclude_previous_boot_and_initial_agent_run(self):
+        for clients in (False, True):
+            text = sample(clients=clients, telemetry=clients, timed=True)
+            cold = soak.report(text)["cold"]
+            self.assertEqual(cold["timer_advance"], 1)
+            self.assertEqual(cold["max_timer_gap_s"], 61)
+            self.assertEqual(cold["ram_us"]["count"], 2)
+            self.assertEqual(cold["ram_us"]["p95"], 4000)
+            if clients:
+                self.assertEqual(cold["agent_ms"]["count"], 1)
+                self.assertEqual(cold["agent_ms"]["p50"], 12000)
+            else:
+                self.assertNotIn("agent_ms", cold)
+            for item in (text.replace('Observation ', '', 1), text.replace('"age_s": 14', '"age_s": 101'),
+                         text.replace('"samples": 4', '"samples": 1'),
+                         text.replace('"max_gap_s": 61', '"max_gap_s": 115'),
+                         text.replace('"ram_us": 4000', '"ram_us": -1')):
+                with self.assertRaises(ValueError):
+                    soak.report(item)
 
     def test_partial_concatenated_or_stalled_runs_fail(self):
         log = sample()

@@ -159,6 +159,20 @@ both counters. `MemAvailable` estimates available RAM in the entire guest.
 The report checks local output for consistency. It cannot establish the
 origin of a log.
 
+New runs record timer age and gaps between consecutive guest health samples.
+A gap over 100 seconds or non-increasing sample times fail the test. The first
+record may arrive late during boot. A successful interval check cannot rule
+out an earlier startup failure. Check the console logs as well. The reported
+maximum gap covers the observed journal since the cold boot's first sample.
+The advance counts additional timer records during the measured window.
+
+The summary uses nearest-rank percentiles. `ram_us` covers the individual
+4 MiB checks including the initial cold observation. `agent_ms` includes
+each newly completed supervised CLI task once, including process startup,
+the tool interaction and the durable checkpoint. It excludes the delay
+between tasks. The unit of time is the VM's monotonic clock. Earlier logs
+without these observations remain readable and omit the new measurements.
+
 ## Logs and reproducibility
 
 Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,

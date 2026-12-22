@@ -211,6 +211,9 @@ class Client:
         record = json.loads(self.shell("r8q-health --check"))
         if record["arch"] != "aarch64" or record["verified_bytes"] != 4194304:
             raise RuntimeError("Guest RAM check failed")
+        sample = {key: state[key] for key in ("samples", "age_s", "max_gap_s", "agent_ms")}
+        sample["ram_us"] = record["elapsed_us"]
+        print("Observation", json.dumps(sample, sort_keys=True), flush=True)
         print(f"Job checkpoint {self.runs}, free estimate {record['mem_available_kib']} KiB", flush=True)
 
     def check_dev(self, clients):
