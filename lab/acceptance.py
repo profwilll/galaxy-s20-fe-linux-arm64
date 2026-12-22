@@ -117,7 +117,7 @@ class Client:
             raise RuntimeError("Guest host key missing or invalid")
         self.known.write_text("[127.0.0.1]:2222 " + output)
 
-    def request(self, command, *, user="operator", wrong_key=False, timeout=120):
+    def request(self, command, *, user="operator", wrong_key=False, timeout=120, input_text=None):
         args = ["ssh", "-T", "-F", "/dev/null", "-p", "2222", "-i",
                 self.invalid if wrong_key else self.key, "-o", "IdentitiesOnly=yes",
                 "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -125,7 +125,8 @@ class Client:
                 "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ConnectTimeout=10",
                 "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
                 user + "@127.0.0.1", command]
-        return subprocess.run(args, timeout=timeout, stdin=subprocess.DEVNULL,
+        return subprocess.run(args, timeout=timeout, input=input_text,
+                              stdin=subprocess.DEVNULL if input_text is None else None,
                               capture_output=True, text=True, errors="replace")
 
     def shell(self, command, **options):

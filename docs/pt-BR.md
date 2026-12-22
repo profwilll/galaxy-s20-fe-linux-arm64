@@ -31,6 +31,10 @@ ficam fora do escopo.
   USB serial, com uma desconexão e uma reconexão entre as amostras.
   Com o Debian iniciado, a rede USB simulada recuperou o IP configurado
   e uma nova conexão SSH sem reiniciar os serviços.
+- Uma instalação virtual guardou um projeto Git e um banco SQLite por SSH.
+  Removido o disco de teste, outra VM recusou a antiga chave e a cópia
+  truncada, recuperou os arquivos íntegros e retomou o cálculo. O teste
+  usa dados fictícios. A recuperação de firmware Samsung continua pendente.
 - Na VM, o Codex concluiu 16 tarefas supervisionadas, 13 durante a janela
   de uma hora. O cliente executou uma ferramenta real para ler um arquivo
   aleatório. O provedor local simulado conferiu o resultado. A integração
@@ -66,6 +70,7 @@ make pstore
 make rootfs
 make verify-artifacts
 make vm
+make vm-restore
 # Ensaio opcional com um kernel separado para simular o barramento USB
 make usb-kernel
 make early-usb

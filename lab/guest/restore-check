@@ -1,0 +1,143 @@
+#!/usr/bin/python3
+"""Create and resume synthetic data in a non-root ARM64 recovery drill only."""
+import base64
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+LIMIT = 1 << 20
+INITIAL = 10000
+FINAL = 20000
+
+
+def allowed(uid, args, board):
+    return (uid != 0 and {"r8q.lab", "r8q.restore_test"}.issubset(args.split())
+            and b"linux,dummy-virt" in board.split(b"\0"))
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("synthetic project check failed")
+
+
+def git(root, *args):
+    clean = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": str(root),
+             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+             "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "file"}
+    result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=root, env=clean,
+                            stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=90)
+    return result.stdout.strip()
+
+
+def total(n):
+    return n * (n + 1) * (2 * n + 1) // 6
+
+
+def snapshot():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        token = secrets.token_hex(16)
+        git(root, "init", "-q", "-b", "main")
+        (root / "sample").write_text(token + "\n")
+        git(root, "add", "sample")
+        git(root, "-c", "user.name=lab", "-c", "user.email=lab@example.invalid",
+            "commit", "-qm", "recovery fixture")
+        commit = git(root, "rev-parse", "HEAD")
+        git(root, "bundle", "create", "project.bundle", "main")
+        with closing(sqlite3.connect(root / "live.sqlite")) as live:
+            require(live.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",))
+            live.execute("PRAGMA wal_autocheckpoint=0")
+            live.execute("CREATE TABLE progress(token TEXT, revision TEXT, n INTEGER, result INTEGER)")
+            live.execute("INSERT INTO progress VALUES(?,?,?,?)", (token, commit, INITIAL, total(INITIAL)))
+            live.commit()
+            require((root / "live.sqlite-wal").stat().st_size > 0)
+            with closing(sqlite3.connect(root / "job.sqlite")) as backup:
+                live.backup(backup)
+                require(backup.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+            body = {name: base64.b64encode((root / name).read_bytes()).decode()
+                    for name in ("project.bundle", "job.sqlite")}
+        payload = json.dumps(body, sort_keys=True).encode("ascii")
+        require(0 < len(payload) < LIMIT)
+        return payload
+
+
+def check(root, db, upto):
+    repo = root / "project"
+    revision = git(repo, "rev-parse", "HEAD")
+    token = git(repo, "show", "HEAD:sample")
+    require(re.fullmatch("[0-9a-f]{32}", token))
+    require((repo / "sample").read_text() == token + "\n")
+    require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+    require(db.execute("SELECT * FROM progress").fetchall() == [(token, revision, upto, total(upto))])
+
+
+def confirm(root):
+    with closing(sqlite3.connect((root / "job.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
+        check(root, db, FINAL)
+
+
+def recover(path, data, digest):
+    require(0 < len(data) < LIMIT and hashlib.sha256(data).hexdigest() == digest)
+    bundle = json.loads(data)
+    require(isinstance(bundle, dict) and set(bundle) == {"project.bundle", "job.sqlite"})
+    if path.exists() or path.is_symlink():
+        raise FileExistsError
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        work = Path(tmp)
+        candidate = work / "resumed"
+        candidate.mkdir(mode=0o700)
+        for name, base in (("project.bundle", work), ("job.sqlite", candidate)):
+            require(isinstance(bundle[name], str))
+            (base / name).write_bytes(base64.b64decode(bundle[name], validate=True))
+        git(work, "init", "-q", "--bare", "verify.git")
+        git(work / "verify.git", "bundle", "verify", work / "project.bundle")
+        git(work, "clone", "-q", "--branch", "main", work / "project.bundle", candidate / "project")
+        git(candidate / "project", "remote", "remove", "origin")
+        git(candidate / "project", "fsck", "--full", "--strict")
+        with closing(sqlite3.connect(candidate / "job.sqlite")) as db:
+            check(candidate, db, INITIAL)
+            n, result = db.execute("SELECT n, result FROM progress").fetchone()
+            result += sum(i * i for i in range(n + 1, FINAL + 1))
+            db.execute("UPDATE progress SET n=?, result=?", (FINAL, result))
+            db.commit()
+            require(db.execute("PRAGMA journal_mode=DELETE").fetchone() == ("delete",))
+        confirm(candidate)
+        candidate.rename(path)
+
+
+def main():
+    if not allowed(os.geteuid(), Path("/proc/cmdline").read_text(),
+                   Path("/sys/firmware/devicetree/base/compatible").read_bytes()):
+        sys.exit("Only available to an operator in the recovery lab")
+    os.umask(0o077)
+    path = Path.home() / "recovered"
+    if sys.argv[1:] == ["export"]:
+        sys.stdout.buffer.write(snapshot())
+    elif len(sys.argv) == 3 and sys.argv[1] == "import":
+        data = sys.stdin.buffer.read(LIMIT)
+        if hashlib.sha256(data).hexdigest() != sys.argv[2] and not path.exists():
+            print("R8Q_DAMAGED_BACKUP_REFUSED")
+            return 3
+        recover(path, data, sys.argv[2])
+        print("R8Q_RESTORE_COMMITTED")
+    elif sys.argv[1:] == ["confirm"]:
+        confirm(path)
+        print("R8Q_RESTORE_VERIFIED")
+    else:
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+        sys.exit("Recovery fixture failed")

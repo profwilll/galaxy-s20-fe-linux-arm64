@@ -94,6 +94,11 @@ vm: health
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --minutes "$(MINUTES)"
 
+.PHONY: vm-restore
+vm-restore: health
+	tools/fetch server
+	tools/builder python3 lab/restore.py
+
 vm-clients: health clients
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --clients --minutes "$(MINUTES)"

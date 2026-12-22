@@ -4,7 +4,7 @@ grep -Eq '(^|[[:space:]])r8q[.]lab([[:space:]]|$)' /proc/cmdline
 grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
 rm -f /home/operator/finish-lab
 journalctl --sync
-if [ ! -e /r8q/rebooted ]; then
+if [ ! -e /r8q/rebooted ] && ! grep -Eq '(^|[[:space:]])r8q[.]restore_test([[:space:]]|$)' /proc/cmdline; then
     touch /r8q/rebooted
     systemctl --no-block reboot
 else

@@ -220,6 +220,24 @@ timer latency and `VFS: Mount too revealing` warnings. The CLI completed the
 file reads. This result alone cannot establish sandbox isolation, real model
 availability, phone power use or long-term reliability.
 
+## Restore test with two independent installations
+
+The [application recovery drill](lab.md#recovery-onto-a-second-installation)
+completed in 537 seconds with `R8Q_RESTORE_ACCEPTED`. An 11,384-byte SSH
+transfer carried a generated Git bundle and a SQLite online backup taken
+with a nonempty WAL. The controller confirmed that the first disk copy was
+gone before provisioning the replacement. Both boots used pinned host keys.
+The second host key differed and the first operator key was rejected.
+
+The replacement refused a truncated transfer before creating the output
+directory. The intact transfer passed Git and SQLite integrity checks and
+the revision and challenge matched. The sum of squares resumed from step
+10,000 and reached `2666866670000` at 20,000. Another SSH connection
+confirmed the result. Both filesystem checks after shutdown passed.
+Separate local tests also rejected a mixed database and repository,
+unexpected fields and an existing destination. The backup was a disposable
+lab fixture. No personal projects or credentials were transferred.
+
 ## Emulated USB recovery link
 
 The [diskless serial experiment](diagnostics.md#usb-serial-diagnostics-without-a-root-disk)

@@ -197,6 +197,42 @@ future machine. Never reuse lab identities or flash a virtual disk.
   package masks or shutdown trigger to a physical server. The files in
   `config/` are candidates for review. Nothing is installed on the host.
 
+## Recovery onto a second installation
+
+After `make kernel` and `make rootfs`, run `make vm-restore`. This test is
+separate from handset firmware recovery. Never use it with existing data.
+The [controller](../lab/restore.py) uses two copies of the identity-free
+base in sequence. It never opens the source workstation's repositories or
+application databases.
+
+1. Provision the first VM and establish SSH with a pinned host key. The
+   [unprivileged test program](../lab/guest/restore-check) creates a random
+   identifier in a Git commit and a synthetic SQLite job at step 10,000.
+   The job stores that identifier and commit ID. With the database open
+   and a nonempty WAL, the program takes a [SQLite online backup](https://sqlite.org/backup.html)
+   and creates a [Git bundle](https://git-scm.com/docs/git-bundle).
+2. Transfer only those two objects over SSH as a size-limited test payload.
+   Record its SHA-256 in the controller. The payload stays on private
+   container tmpfs. Stop the guest, verify its filesystem, remove the test
+   disk copy and check that it is gone.
+3. Provision a different system from the base. Check the host key changed,
+   pin its new key, reject the old operator key and log in with a new one.
+   Reject a truncated transfer before creating any destination, then send
+   the complete payload through standard input.
+4. Verify the bundle, clone locally and run [git fsck](https://git-scm.com/docs/git-fsck).
+   Require SQLite integrity and a match between revision, random challenge,
+   saved iteration and sum of squares. Resume to step 20,000 and compare
+   with the closed-form sum. Publish the completed test folder by rename.
+   Use another SSH session to reopen and verify the result. Check the
+   second disk on clean shutdown.
+
+The final marker is `R8Q_RESTORE_ACCEPTED`. Inspect
+`.local/work/restore-source.log` and `.local/work/restore-replacement.log`
+privately. The base, profile cache and controller are on the same build
+host. This exercise demonstrates application-level transfer between guests.
+It does not provide durable off-host backup, key escrow, uncommitted file
+recovery, resilience to sudden power loss or recovery of Samsung firmware.
+
 ## Virtual USB recovery channel
 
 Build the normal kernel and Debian root first. Then run
