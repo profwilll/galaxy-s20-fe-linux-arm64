@@ -90,3 +90,29 @@ any overlay or importing GPIO assignments.
 `CCIC_MAX77705` were built in. These selections and the power-supply entries
 are evidence for investigating the downstream stack. A compiled driver by
 itself cannot establish which chips are populated or which mode is active.
+
+### Check the observed overlay index offline
+
+If a trusted, **exact-build** AP image becomes available locally, use only
+a private copy of its uncompressed `dtbo.img`. Preserve the package and its
+hash. Never infer the index from the filename. The Android
+[DTBO partition format](https://source.android.com/docs/core/architecture/dto/partitions)
+stores a table. The [bootloader selection](https://source.android.com/docs/core/architecture/dto/multiple)
+reports zero-based indices. The example below uses index 3 observed on this
+specific build. Repeat for every reported index when there is more than one.
+
+```sh
+make builder
+# Synthetic tests without any firmware
+tools/builder python3 tests/dtbo.py
+# Optional private input in .local/sources/dtbo.img
+tools/builder python3 tools/inspect_dtbo.py /sources/dtbo.img --index 3
+```
+
+The [reader](../tools/inspect_dtbo.py) accepts plain Android DT table v0 images
+up to 64 MiB with at most 256 entries. It checks the table and tree bounds,
+then passes the selected flattened tree to `fdtget` via stdin. It reports the
+entry ID and revision separately from root `qcom,board-id` cells. The tests
+include a synthetic entry whose index is 3 and whose board cells are 8 and 6.
+This is an example of independent fields. The exact Samsung image has yet to
+be examined. No result selects a boot image or authorizes a write.
