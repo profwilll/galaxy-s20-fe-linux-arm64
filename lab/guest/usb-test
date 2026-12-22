@@ -1,0 +1,74 @@
+#!/bin/sh
+# Both USB endpoints live inside the same isolated QEMU guest.
+set -eu
+grep -Eq '(^|[[:space:]])r8q[.]usb_test([[:space:]]|$)' /proc/cmdline
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+[ -e /sys/class/udc/dummy_udc.0 ] && [ -f /mnt/r8q-lab-profile ] || exit 1
+case "$(uname -r)" in *-r8q-usb-lab) ;; *) exit 1 ;; esac
+mount -t configfs configfs /sys/kernel/config
+g=/sys/kernel/config/usb_gadget/r8q_mock
+mkdir "$g"
+cd "$g"
+# Linux multifunction composite example IDs on an internal dummy bus only.
+echo 0x1d6b >idVendor
+echo 0x0104 >idProduct
+mkdir strings/0x409
+echo 'QEMU test' >strings/0x409/manufacturer
+echo 'R8Q loopback' >strings/0x409/product
+mkdir configs/c.1
+mkdir functions/acm.log
+mkdir functions/ncm.admin
+echo 02:00:00:00:77:01 >functions/ncm.admin/host_addr
+echo 02:00:00:00:77:02 >functions/ncm.admin/dev_addr
+ln -s functions/acm.log configs/c.1/
+ln -s functions/ncm.admin configs/c.1/
+echo dummy_udc.0 >UDC
+echo R8Q_USB_BOUND
+for _ in $(seq 1 20); do
+    [ ! -e /dev/ttyACM0 ] || [ ! -e /dev/ttyGS0 ] || [ ! -e /sys/class/net/usb1 ] || break
+    sleep 1
+done
+cd /
+python3 - <<'PY'
+import os
+import select
+import tty
+import time
+
+host = os.open("/dev/ttyACM0", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+device = os.open("/dev/ttyGS0", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+tty.setraw(host)
+tty.setraw(device)
+marker = b"R8Q_SERIAL_DIAGNOSTIC\n"
+if os.write(device, marker) != len(marker):
+    raise SystemExit("Short ACM transmission")
+data = b""
+deadline = time.monotonic() + 20
+while len(data) < len(marker) and time.monotonic() < deadline:
+    if select.select([host], [], [], 1)[0]:
+        data += os.read(host, 256)
+if data != marker:
+    raise SystemExit("ACM loopback failed")
+os.close(device)
+os.close(host)
+print("R8Q_ACM_OK")
+PY
+# The second interface is moved to a new stack to prevent local IP shortcuts.
+[ "$(cat /sys/class/net/usb0/address)" = 02:00:00:00:77:02 ]
+[ "$(cat /sys/class/net/usb1/address)" = 02:00:00:00:77:01 ]
+[ "$(basename "$(readlink -f /sys/class/net/usb1/device/driver)")" = cdc_ncm ]
+ip netns add observer
+ip link set usb1 netns observer
+ip -n observer link set lo up
+ip -n observer address add 192.168.77.1/30 dev usb1
+ip -n observer link set usb1 up
+ip address add 192.168.77.2/30 dev usb0
+ip link set usb0 up
+ip netns exec observer ping -q -n -w 20 -c 3 192.168.77.2
+ping -q -n -w 20 -c 3 192.168.77.1
+echo R8Q_NCM_OK
+/bin/sh /mnt/peer-ssh 192.168.77.2
+echo R8Q_USB_SSH_OK
+ip netns del observer
+echo '' >"$g/UDC"
+echo R8Q_USB_DETACHED

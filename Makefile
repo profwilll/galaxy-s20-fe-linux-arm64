@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := test
 .NOTPARALLEL:
-.PHONY: verify-kernel pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
+.PHONY: verify-kernel usb-kernel vm-usb pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore lab/guest/usb-test lab/guest/peer-ssh'
 
 verify-kernel:
 	tools/verify-kernel
@@ -26,6 +26,14 @@ kernel:
 	tools/fetch kernel
 	tools/builder tools/kernel
 	tools/builder tools/headless-dtb
+
+usb-kernel:
+	tools/fetch kernel
+	tools/builder tools/kernel --usb-lab
+
+vm-usb: health
+	tools/fetch server
+	tools/builder python3 lab/acceptance.py --usb
 
 initramfs: health
 	tools/fetch kernel

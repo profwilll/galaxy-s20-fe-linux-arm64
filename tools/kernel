@@ -6,6 +6,19 @@ export KBUILD_BUILD_TIMESTAMP='2026-12-20 00:00:00 +0000'
 export KBUILD_BUILD_USER=r8q KBUILD_BUILD_HOST=lab KBUILD_BUILD_VERSION=1
 src="/sources/$(/repo/tools/kernel-release)"
 out=/work/kernel
+fragments=(/repo/kernel/headless.config)
+case ${1:-} in
+    --usb-lab)
+        out=/work/usb-kernel
+        fragments+=(/repo/kernel/usb-lab.config)
+        # Support an incremental build without changing the base Image.
+        if [[ ! -e $out && -f /work/kernel/SHA256SUMS ]]; then
+            cp -a --reflink=auto /work/kernel "$out"
+        fi
+        ;;
+    --dtb-only|"") ;;
+    *) echo 'Expected --dtb-only, --usb-lab or no argument' >&2; exit 2 ;;
+esac
 mkdir -p "$out"
 cd "$src"
 kmake() { nice -n 12 make -j"${JOBS:-2}" O="$out" "$@"; }
@@ -13,10 +26,11 @@ kmake() { nice -n 12 make -j"${JOBS:-2}" O="$out" "$@"; }
 # A monolithic kernel must not turn all optional =m drivers into built-ins.
 awk '/^CONFIG_ARCH_/ && !/^CONFIG_ARCH_QCOM=/ {next} /=m$/ {next} {print}' \
     arch/arm64/configs/defconfig > "$out/base.config"
-(cd "$out" && "$src/scripts/kconfig/merge_config.sh" -m -O "$out" "$out/base.config" /repo/kernel/headless.config)
+(cd "$out" && "$src/scripts/kconfig/merge_config.sh" -m -O "$out" "$out/base.config" "${fragments[@]}")
 kmake olddefconfig
 kmake qcom/sm8250-samsung-r8q.dtb
 /repo/tests/kernel.sh "$out"
+if [[ ${1:-} == --usb-lab ]]; then /repo/tests/usb-kernel.sh "$out"; fi
 if [[ ${1:-} == --dtb-only ]]; then exit 0; fi
 kmake Image
 cd "$out"

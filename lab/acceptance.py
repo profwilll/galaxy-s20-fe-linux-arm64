@@ -22,12 +22,27 @@ def keygen(path):
                     "-f", path], check=True)
 
 
+def require_markers(console, expected):
+    seen = [line for line in console.splitlines() if line in expected]
+    if seen != list(expected):
+        raise RuntimeError(f"Unexpected transport evidence. Expected {expected}, got {seen}")
+
+
 def profile(image, key, mode):
     name = WORK / f"{uuid.uuid4().hex}.ext4"
     try:
         subprocess.run(["fakeroot", "/repo/tools/pack-profile", key.with_suffix(".pub"), name, mode],
                        check=True)
-        vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image, profile=name)
+        if mode == "usb":
+            console = vm.once("usb-test", "init=/r8q/seed r8q.seed r8q.usb_test", "R8Q_SEED_OK",
+                              1200, root=image, profile=name,
+                              kernel=WORK / "usb-kernel/arch/arm64/boot/Image")
+            markers = ["R8Q_USB_BOUND", "R8Q_ACM_OK", "R8Q_NCM_OK", "R8Q_USB_SSH_OK",
+                       "R8Q_USB_DETACHED", "R8Q_SEED_OK"]
+            require_markers(console, markers)
+            print(*markers[:-1], sep="\n", flush=True)
+        else:
+            vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image, profile=name)
         vm.check_disk(image)
     finally:
         name.unlink(missing_ok=True)
@@ -98,12 +113,17 @@ class Client:
 
     def check_services(self):
         deadline = time.monotonic() + 300
+        reason = None
         while time.monotonic() < deadline:
             status = self.request(f"{VERIFY} {self.boot}")
             if status.returncode == 0:
                 break
             if "unexpected reboot" in status.stderr:
                 raise RuntimeError("Unexpected reboot during service startup")
+            message = status.stderr.strip()[-220:] or "waiting for a service observation"
+            if message != reason:
+                reason = message
+                print("Startup check:", reason, flush=True)
             time.sleep(5)
         else:
             raise RuntimeError(f"Services failed to become ready: {status.stderr[-400:]}")
@@ -186,16 +206,26 @@ def exercise(client, mode, minutes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clients", action="store_true")
+    profile_type = parser.add_mutually_exclusive_group()
+    profile_type.add_argument("--clients", action="store_true")
+    profile_type.add_argument("--usb", action="store_true")
     parser.add_argument("--minutes", type=int, default=0)
     args = parser.parse_args()
     if not 0 <= args.minutes <= 1440:
         parser.error("minutes must be in the range 0..1440")
+    if args.usb and args.minutes:
+        parser.error("the USB profile is a one-shot transport test")
     os.umask(0o077)
     mode = "clients" if args.clients else "base"
     try:
         with tempfile.TemporaryDirectory(dir="/tmp") as private, vm.copy_disk(vm.BASE) as image:
+            vm.check_disk(image)
+            vm.audit_base(image)
             client = Client(Path(private), image)
+            if args.usb:
+                profile(image, client.key, "usb")
+                print("R8Q_USB_ACCEPTED", flush=True)
+                return 0
             profile(image, client.key, mode)
             client.pin_host()
             exercise(client, mode, args.minutes)

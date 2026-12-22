@@ -8,7 +8,7 @@ key=${1:?lab public key}
 target=${2:?temporary output path}
 mode=${3:-base}
 [[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
-[[ $mode == base || $mode == clients ]]
+[[ $mode == base || $mode == clients || $mode == usb ]]
 [[ $(wc -l < "$key") -eq 1 ]]
 grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
 dir=$(mktemp -d /work/seed.XXXXXXXX)
@@ -44,6 +44,9 @@ install -m 0644 /repo/lab/guest/r8q-lab-end.{path,service} "$units/"
 install -Dm 0755 /repo/lab/guest/worker "$root/etc/r8q/jobs/canary"
 install -Dm 0755 /repo/lab/guest/check-state "$root/usr/local/libexec/r8q-lab-check-state"
 install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
+if [[ $mode == usb ]]; then
+    install -m 0755 /repo/lab/guest/{usb-test,peer-ssh} "$seed/"
+fi
 size=640M
 if [[ $mode == clients ]]; then
     size=2G

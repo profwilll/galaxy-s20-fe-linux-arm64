@@ -113,3 +113,40 @@ future machine. Never reuse lab identities or flash a virtual disk.
 - Do not copy lab-only units, the canary, test operator, virtual fstab,
   package masks or shutdown trigger to a physical server. The files in
   `config/` are candidates for review. Nothing is installed on the host.
+
+## Virtual USB recovery channel
+
+Build the normal kernel and Debian root first. Then run
+
+```sh
+make usb-kernel
+make vm-usb
+```
+
+The [USB fragment](../kernel/usb-lab.config) creates a separate kernel
+in `.local/work/usb-kernel`. It adds a simulated USB host and device
+controller and host drivers for serial ACM and network NCM. The original
+kernel remains available for normal tests. Never use this virtual build as
+a phone kernel.
+
+The [test](../lab/guest/usb-test) requires QEMU, an explicit kernel argument,
+the dedicated build suffix, a read-only fixture disk and `dummy_udc.0`.
+It runs before systemd on a temporary copy of the lab disk. It uses the
+[Linux gadget configfs interface](https://docs.kernel.org/usb/gadget_configfs.html),
+[standard function tests](https://docs.kernel.org/usb/gadget-testing.html)
+and the [Linux composite example identifiers](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/usb/gadget/legacy/multi.c#L43-L44)
+on a [kernel-internal loopback bus](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/usb/gadget/udc/dummy_hcd.c).
+No physical USB device is attached or passed through.
+
+- Send a serial marker from `ttyGS0` to `ttyACM0`. No serial login is exposed.
+- Move the NCM host interface into its own network namespace. Check traffic
+  in both directions across the virtual cable.
+- Start a guest-only OpenSSH server on the NCM address. The isolated peer
+  must pin its host key and complete a non-root memory check with temporary keys.
+- Stop the test server, detach the gadget, power down and check the filesystem.
+
+Expect `R8Q_USB_ACCEPTED` on success. Inspect `.local/work/usb-test.log` privately.
+The test uses manual interface setup. It cannot validate the SM8250 PHY,
+Type-C switching, charger policy, hardware identifiers, networkd matching
+or a real host driver. A physical implementation must choose appropriate USB
+identifiers and a reviewed power configuration before enabling the gadget.

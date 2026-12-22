@@ -38,3 +38,4 @@ for unit in ssh.service tailscaled.service systemd-networkd.service r8q-health.t
     fi
 done
 echo R8Q_PROFILE_SERVICES
+if [ -f /mnt/usb-test ]; then /bin/sh /mnt/usb-test; fi
