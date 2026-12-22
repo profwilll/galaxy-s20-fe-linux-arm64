@@ -1,0 +1,6 @@
+#!/bin/bash
+# One source of truth for the archive name, release and source directory.
+set -euo pipefail
+mapfile -t entries <"$(dirname "$0")/../kernel/SHA256SUMS"
+[[ ${#entries[@]} == 1 && ${entries[0]} =~ ^[a-f0-9]{64}\ \ (linux-6\.[0-9]+\.[0-9]+)\.tar\.xz$ ]]
+echo "${BASH_REMATCH[1]}"

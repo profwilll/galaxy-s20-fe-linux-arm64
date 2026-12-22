@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd /work
-cc -O2 -o gen_init_cpio /sources/linux-6.18.70/usr/gen_init_cpio.c
+cc -O2 -o gen_init_cpio "/sources/$(/repo/tools/kernel-release)"/usr/gen_init_cpio.c
 ./gen_init_cpio -t 1797724800 /repo/kernel/initramfs.list | gzip -n -9 >early.cpio.gz
 /repo/tests/initramfs.sh early.cpio.gz
 sha256sum early.cpio.gz

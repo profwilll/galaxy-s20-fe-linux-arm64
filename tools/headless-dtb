@@ -1,7 +1,7 @@
 #!/bin/bash
 # Use the selected kernel's own dtc and include paths. Leave the stock DTB intact.
 set -euo pipefail
-tree=/sources/linux-6.18.70
+tree="/sources/$(/repo/tools/kernel-release)"
 out=/work/kernel
 board=$tree/arch/arm64/boot/dts/qcom
 includes=$tree/scripts/dtc/include-prefixes

@@ -4,7 +4,7 @@ set -euo pipefail
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 export KBUILD_BUILD_TIMESTAMP='2026-12-20 00:00:00 +0000'
 export KBUILD_BUILD_USER=r8q KBUILD_BUILD_HOST=lab KBUILD_BUILD_VERSION=1
-src=/sources/linux-6.18.70
+src="/sources/$(/repo/tools/kernel-release)"
 out=/work/kernel
 mkdir -p "$out"
 cd "$src"

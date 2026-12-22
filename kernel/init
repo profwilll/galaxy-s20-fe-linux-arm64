@@ -7,8 +7,12 @@ exec </dev/console >/dev/console 2>&1
 echo R8Q_EARLY_START
 "$bb" mount -t proc proc /proc
 "$bb" mount -t sysfs sysfs /sys
-if [ -d /sys/fs/pstore ]; then
-    "$bb" mount -t pstore -o ro pstore /sys/fs/pstore && echo R8Q_PSTORE_MOUNTED
+if [ ! -d /sys/fs/pstore ]; then
+    echo R8Q_PSTORE_UNAVAILABLE
+elif "$bb" mount -t pstore -o ro pstore /sys/fs/pstore; then
+    echo R8Q_PSTORE_MOUNTED
+else
+    echo R8Q_PSTORE_FAILED
 fi
 board=unknown
 compat=/sys/firmware/devicetree/base/compatible
