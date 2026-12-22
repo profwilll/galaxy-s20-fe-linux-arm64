@@ -1,0 +1,25 @@
+#!/bin/bash
+# Inside the builder, cross-compile a research kernel. Never produce a flash bundle.
+set -euo pipefail
+export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+export KBUILD_BUILD_TIMESTAMP='2026-12-20 00:00:00 +0000'
+export KBUILD_BUILD_USER=r8q KBUILD_BUILD_HOST=lab KBUILD_BUILD_VERSION=1
+src=/sources/linux-6.18.70
+out=/work/kernel
+mkdir -p "$out"
+cd "$src"
+kmake() { nice -n 12 make -j"${JOBS:-2}" O="$out" "$@"; }
+# Filter the arm64 reference configuration before Kconfig resolves dependencies.
+# A monolithic kernel must not turn all optional =m drivers into built-ins.
+awk '/^CONFIG_ARCH_/ && !/^CONFIG_ARCH_QCOM=/ {next} /=m$/ {next} {print}' \
+    arch/arm64/configs/defconfig > "$out/base.config"
+(cd "$out" && "$src/scripts/kconfig/merge_config.sh" -m -O "$out" "$out/base.config" /repo/kernel/headless.config)
+kmake olddefconfig
+kmake qcom/sm8250-samsung-r8q.dtb
+/repo/tests/kernel.sh "$out"
+if [[ ${1:-} == --dtb-only ]]; then exit 0; fi
+kmake Image
+cd "$out"
+sha256sum .config arch/arm64/boot/Image arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dtb > SHA256SUMS
+cp /opt/r8q-builder.packages builder.packages
+cat SHA256SUMS

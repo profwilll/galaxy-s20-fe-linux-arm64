@@ -1,0 +1,15 @@
+#!/bin/bash
+# Run an offline, unprivileged build. Do not expose $HOME, ADB, Docker or host devices.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .local/work .local/sources
+options=(--rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges
+         --user "$(id -u):$(id -g)" --read-only --tmpfs "/tmp:rw,nosuid,nodev,exec,size=512m"
+         --cpus "${LAB_CPUS:-2}" --memory "${LAB_MEMORY:-2400m}" --pids-limit 512
+         -e HOME=/tmp -e "JOBS=${JOBS:-2}" -w /repo)
+for tree in kernel tools tests src config lab; do
+    [[ -d $tree ]] || continue
+    options+=(-v "$PWD/$tree:/repo/$tree:ro")
+done
+exec docker run "${options[@]}" -v "$PWD/.local/sources:/sources:ro" \
+    -v "$PWD/.local/work:/work:rw" r8q-lab:trixie "$@"

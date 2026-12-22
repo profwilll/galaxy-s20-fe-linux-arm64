@@ -1,0 +1,41 @@
+#!/bin/bash
+# Download explicit releases into a private local cache. All hashes are pinned.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .local/sources
+root=$PWD
+cd .local/sources
+scratch=$(mktemp -d .stage.XXXXXXXX)
+trap 'rm -rf -- "$scratch"' EXIT
+download() {
+    local url=$1 manifest=$2 name=${1##*/} digest
+    digest=$(awk -v file="$name" '$2 == file {print $1}' "$root/$manifest")
+    [[ $digest =~ ^[[:xdigit:]]{64}$ ]] || { echo "Missing pin: $name" >&2; exit 1; }
+    if [[ ! -f $name ]]; then
+        curl --retry 3 --connect-timeout 20 --proto '=https' --proto-redir '=https' \
+            --fail --location --silent --show-error "$url" -o "$scratch/$name"
+        (cd "$scratch" && echo "$digest  $name" | sha256sum -c -)
+        mv -- "$scratch/$name" .
+    else
+        echo "$digest  $name" | sha256sum -c -
+    fi
+}
+case "${1:-}" in
+    kernel)
+        download https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.70.tar.xz kernel/SHA256SUMS
+        if [[ ! -d linux-6.18.70 ]]; then
+            tar -xf linux-6.18.70.tar.xz -C "$scratch"
+            mv "$scratch/linux-6.18.70" .
+        fi
+        ;;
+    server)
+        download https://pkgs.tailscale.com/stable/tailscale_1.104.5_arm64.tgz lab/SHA256SUMS
+        download https://nodejs.org/dist/v22.23.3/node-v22.23.3-linux-arm64.tar.xz lab/SHA256SUMS
+        ;;
+    clients)
+        download https://github.com/akitaonrails/ai-memory/releases/download/v2.6.0/ai-memory-linux-aarch64.tar.gz lab/SHA256SUMS
+        download https://github.com/supabase/cli/releases/download/v3.1.0/supabase_3.1.0_linux_arm64.tar.gz lab/SHA256SUMS
+        ;;
+    *) echo "usage: tools/fetch kernel|server|clients" >&2; exit 2 ;;
+esac

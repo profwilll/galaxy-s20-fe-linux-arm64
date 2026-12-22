@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -static -s \
+    -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack \
+    -o /work/r8q-health /repo/src/health.c
+file /work/r8q-health
+qemu-aarch64 /work/r8q-health --check | python3 -c '
+import json,sys
+data=json.load(sys.stdin)
+assert data["arch"] == "aarch64" and data["verified_bytes"] == 4194304
+print("AArch64 user-mode RAM check passed")
+'
