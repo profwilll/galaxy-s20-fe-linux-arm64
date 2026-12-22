@@ -80,3 +80,64 @@ cells. A warning about missing interrupt cells on MAX77705 remains after
 merging. Warnings are preserved for review. Matching outputs and passing
 property tests do not validate a schema, electrical design or physical chip.
 Keep these files separate from the mainline board description.
+
+## Static RAM reservations
+
+Run these in order. The comparison uses the two merged references above
+and the project headless DTB. It reads local DTBs only.
+
+```sh
+make dtb
+make reference-dt
+make memory-map
+```
+
+The [comparison](../../tools/memory_map.py) reads the DTB
+[reservation block](https://devicetree-specification.readthedocs.io/en/latest/chapter5-flattened-format.html)
+and enabled [reserved-memory children](https://devicetree-specification.readthedocs.io/en/latest/chapter3-devicenodes.html#reserved-memory-node).
+It uses the address in `reg`, even if the node name suggests another
+address. It treats the upper endpoint as exclusive, merges overlapping
+reservations before subtracting and reports differences in both directions.
+It compares fixed `no-map` and `reusable` coverage separately. Nodes that
+request a size without an address stay in a separate dynamic inventory.
+The [tests](../../tests/test_memory_map.py) include a reservation above
+4 GiB, partial overlaps, disabled nodes and a randomized comparison with
+byte-level set subtraction.
+
+The two downstream inputs gave the same report. The headless tree had 20
+fixed reservations and zero dynamic requests under this node. Each merged
+reference had 28 fixed entries and 13 dynamic requests. The comparison
+found two ranges exclusive to mainline totaling 15,613,952 bytes, and
+ten exclusive to the reference totaling 205,479,936 bytes.
+
+| Start inclusive | End exclusive | Downstream node or purpose |
+| --- | --- | --- |
+| `0x80603000` | `0x80700000` | XBL/AOP. The node name starts at 0x80700000 but its reg starts earlier. |
+| `0x80880000` | `0x80894000` | XBL/UEFI log |
+| `0x85e00000` | `0x86200000` | Part of removed_region |
+| `0x8681c000` | `0x86900000` | Part of removed_region |
+| `0x90500000` | `0x90a00000` | Part of cdsp_secure_heap |
+| `0x9e300000` | `0x9e400000` | dfps_data_region |
+| `0x9f000000` | `0x9fa00000` | SEC debug and persistent log immediately below ramoops |
+| `0xa0001000` | `0xa0002000` | KASLR region |
+| `0xb0100000` | `0xb0200000` | TIMA region |
+| `0x100000000` | `0x10ad00000` | sec_debug_rdx_bootdev, marked `no-ship` |
+
+The last 173 MiB have a vendor-specific
+[`no-ship` flag](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/common/kona-sec-memory-common.dtsi#L13-L53).
+Excluding this one entry as a sensitivity check leaves **24,076,288 bytes**
+of downstream-only coverage. The commercial bootloader's handling of this
+flag is unknown. The two mainline-only intervals are
+`[0x88400000, 0x89200000)` and `[0x9031c000, 0x90400000)`. Both trees
+reserve the same ramoops interval. Only the mainline DTB marks that node
+`no-map`. Review the policy as well as the sizes before relying on retention.
+
+The output in `.local/work/memory-map.json` includes the input digests.
+`R8Q_MEMORY_REVIEW_REQUIRED` means the comparison finished. It cannot
+account for bootloader edits, firmware memory ownership, actual RAM banks,
+dynamic allocations or the final UEFI memory map. The total is a static
+difference, not a measurement of available or corrupted RAM. Before a
+physical test, reconcile these ranges against the selected stock trees and
+the boot chain's final handoff. Check the locations and sizes of the kernel,
+initramfs and DTB against that evidence. Never import the union of the
+ranges as a workaround or reclaim a region because a DSP is disabled.

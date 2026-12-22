@@ -80,3 +80,7 @@ runtime-test provider-test: clients
 	tools/bootstrap
 	tools/fetch server
 	python3 tools/handset_runtime.py $(if $(filter provider-test,$@),--providers)
+
+.PHONY: memory-map
+memory-map:
+	tools/builder sh -ec 'tests/headless.sh /work/kernel/sm8250-samsung-r8q-headless.dtb; tests/reference.sh /work/reference; python3 tests/test_memory_map.py; python3 tools/memory_map.py'
