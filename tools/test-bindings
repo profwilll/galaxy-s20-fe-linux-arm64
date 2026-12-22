@@ -1,0 +1,16 @@
+#!/bin/bash
+# Generate tables from the same paths as the static driver contract.
+set -euo pipefail
+cd /work
+python3 /repo/lab/bindings.py prepare
+sed -e '/^file \/bin\/r8q-health /d' -e 's|/repo/kernel/init |/repo/lab/bindings-init |' \
+    /repo/kernel/initramfs.list >bindings.list
+grep -Fxq 'file /init /repo/lab/bindings-init 0755 0 0' bindings.list
+cat >>bindings.list <<'FILES'
+slink /bin/tr /bin/busybox 0777 0 0
+slink /bin/head /bin/busybox 0777 0 0
+file /bin/r8q-bindings /repo/src/bindings 0755 0 0
+file /virt.nodes /work/virt.nodes 0444 0 0
+FILES
+./gen_init_cpio -t 1797724800 bindings.list | gzip -n -9 >bindings.cpio.gz
+python3 /repo/lab/bindings.py test

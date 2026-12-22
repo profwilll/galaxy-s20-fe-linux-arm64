@@ -181,6 +181,19 @@ build from the third reference tree with a separately extracted source
 archive. The config, Image, built-in metadata, upstream DTB and headless
 DTB digests agreed. The QEMU boot and eight base comparisons passed again.
 
+### Driver links in a diskless guest
+
+The first [driver link probe](diagnostics.md#inspect-driver-bindings-without-a-root-disk)
+incorrectly assumed one bus device per firmware node. The PL011 console
+exposed three links, consistent with the serial controller and port
+sharing the UART's firmware node. The revised observer preserves counts
+and checks the parent paths. In the repeat, the PL031 RTC, GPIO keys
+and PCI host each had one link with a driver. PL011 had three devices
+and three drivers linked (`multiple 3 3`). All four QEMU expectations
+passed with `R8Q_BINDINGS_ACCEPTED`. The eight reference artifact hashes
+still matched. A separate 25-node list was generated for r8q. No handset
+driver ran in this test.
+
 ## Debian 13 server under QEMU virt
 
 The offline bootstrap reported `R8Q_BOOTSTRAP_OK` after about 1,147 guest

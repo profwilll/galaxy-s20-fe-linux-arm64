@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/verify-regdb tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/verify-regdb tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test tools/test-bindings src/bindings lab/bindings-init'
 
 verify-kernel:
 	tools/verify-kernel
@@ -47,6 +47,10 @@ board-audit:
 
 board-early: board-audit initramfs
 	tools/builder python3 lab/vm.py board-early
+
+.PHONY: vm-bindings
+vm-bindings: board-audit initramfs
+	tools/builder tools/test-bindings
 
 vm-board-clients: board-audit health clients
 	tools/fetch server

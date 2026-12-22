@@ -48,6 +48,39 @@ real kernel experiment, resolve the conflicting memory maps in the
 channel. A console reported by a kernel source file does not establish
 physical access to a UART or its signal voltage.
 
+## Inspect driver bindings without a root disk
+
+After `make board-kernel`, run `make vm-bindings`. This creates a separate
+`bindings.cpio.gz` and uses the experimental board kernel on QEMU virt.
+The [test init](../lab/bindings-init) requires a QEMU compatible string,
+a test argument, PID 1, the separate kernel suffix and no virtio root disk.
+The VM has its own four-node list. It never receives a Samsung DTB.
+
+The [read-only observer](../src/bindings) consumes a trusted node table
+on standard input. It checks the root compatible list, the primary compatible
+of each node and the status of its ancestors. For each active node it
+compares the target of each bus device's `of_node` link with the actual
+node in `/sys/firmware/devicetree/base`. It then checks for a
+[driver link](https://docs.kernel.org/driver-api/driver-model/binding.html).
+Only the paths from the input table and the classifications appear in
+the report.
+
+| Result | Meaning at the time of the observation |
+| --- | --- |
+| `missing`, `mismatch`, `disabled` | The node is absent, the primary compatible differs or cannot be read, or the node or an ancestor is inactive. |
+| `unseen` | No accessible bus link points to this DT node. Some subsystems do not expose one. |
+| `unbound`, `bound` | One bus device points to this node and lacks or has a driver link. |
+| `multiple N M` | N bus devices point to the node and M have driver links. Linux can [reuse a parent's firmware node](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/tty/serial/serial_base_bus.c#L64-L81). |
+
+The [generator](../lab/bindings.py) also writes
+`.local/work/board-kernel/r8q.nodes` from the same 25 paths used by the
+[compiled alias audit](build.md#experimental-board-driver-build). A future
+trusted Linux environment could run `sh src/bindings < r8q.nodes` with
+BusyBox ash or Debian dash and access to sysfs. The family declaration
+cannot distinguish target variants or confirm the retail model. A link can
+appear while probing. Capture again once devices settle and test actual
+functions separately. No physical binding report has been obtained.
+
 ## USB serial diagnostics without a root disk
 
 ```sh

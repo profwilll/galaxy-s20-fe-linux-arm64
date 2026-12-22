@@ -1,0 +1,18 @@
+#!/bin/sh
+# Disposable QEMU-only test of the sysfs observer, with no block or network device.
+set -eu
+[ "$$" = 1 ] || exit 1
+export PATH=/bin
+bb=/bin/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs sysfs /sys
+"$bb" grep -Eq '(^|[[:space:]])r8q[.]bindings_test([[:space:]]|$)' /proc/cmdline
+"$bb" tr '\000' '\n' </sys/firmware/devicetree/base/compatible | "$bb" grep -Fxq linux,dummy-virt
+case "$("$bb" uname -r)" in *-r8q-board-lab) ;; *) exit 1 ;; esac
+[ ! -e /dev/vda ] || exit 1
+"$bb" sleep 2
+/bin/r8q-bindings </virt.nodes
+echo R8Q_BINDINGS_DONE
+"$bb" poweroff -f
