@@ -1,0 +1,109 @@
+#!/usr/bin/python3
+"""Hold a synthetic SQLite transaction open in one disposable ARM64 guest."""
+from contextlib import closing, contextmanager
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import sys
+import time
+
+
+def allowed(uid, args, device):
+    return (uid != 0 and {"r8q.lab", "r8q.interrupt_test"} <= set(args.split()) and
+            b"linux,dummy-virt" in device.split(b"\0"))
+
+
+def require(value):
+    if not value:
+        raise ValueError("transaction fixture invariant failed")
+
+
+def flush(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def writer(root):
+    root.mkdir(mode=0o700)
+    flush(root.parent)
+    wal = root / "jobs.db-wal"
+    with closing(sqlite3.connect(root / "jobs.db", isolation_level=None)) as db:
+        require(db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",))
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA wal_autocheckpoint=0")
+        db.execute("PRAGMA cache_size=8")
+        db.execute("CREATE TABLE jobs(id INTEGER PRIMARY KEY, value BLOB NOT NULL)")
+        db.execute("INSERT INTO jobs VALUES(1, ?)", (secrets.token_hex(16),))
+        committed = wal.stat().st_size
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE jobs SET value='pending' WHERE id=1")
+        # Force uncommitted pages into the log before the controller interrupts the VM.
+        for _ in range(32):
+            db.execute("INSERT INTO jobs(value) VALUES(zeroblob(8192))")
+        size = wal.stat().st_size
+        require(db.in_transaction and size > committed + 65536)
+        flush(wal)
+        ready = root / "ready"
+        ready.write_text(str(size))
+        flush(ready)
+        flush(root)
+        try:
+            yield
+        finally:
+            ready.unlink()
+            db.rollback()
+
+
+def inspect(root, *, resume):
+    ready = root / "ready"
+    wal = root / "jobs.db-wal"
+    path = root / "jobs.db"
+    require(all(p.is_file() and not p.is_symlink() for p in (ready, wal, path)))
+    size = int(ready.read_text())
+    require(65536 < size == wal.stat().st_size)
+    with closing(sqlite3.connect(path, timeout=0, isolation_level=None)) as db:
+        require(db.execute("PRAGMA journal_mode").fetchone() == ("wal",))
+        require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+        rows = db.execute("SELECT id, value FROM jobs").fetchall()
+        require(len(rows) == 1 and rows[0][0] == 1)
+        token = rows[0][1]
+        require(isinstance(token, str) and re.fullmatch("[0-9a-f]{32}", token))
+        try:
+            db.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as error:
+            require(not resume and error.sqlite_errorcode == sqlite3.SQLITE_BUSY)
+            return token, size
+        require(resume)
+        db.execute("INSERT INTO jobs VALUES(2,'resumed')")
+        db.commit()
+        require(db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone() == (0, 0, 0))
+    with closing(sqlite3.connect(path)) as db:
+        require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+        require(db.execute("SELECT * FROM jobs ORDER BY id").fetchall() ==
+                [(1, token), (2, "resumed")])
+    return token, size
+
+
+def main():
+    if not allowed(os.geteuid(), Path("/proc/cmdline").read_text(),
+                   Path("/sys/firmware/devicetree/base/compatible").read_bytes()):
+        sys.exit("transaction drill requires the non-root VM operator")
+    os.umask(0o077)
+    root = Path.home() / "interruption"
+    if sys.argv[1:] == ["hold"]:
+        with writer(root):
+            time.sleep(420)
+        sys.exit("controller did not interrupt the VM")
+    if sys.argv[1:] not in (["observe"], ["resume"]):
+        sys.exit("expected hold, observe or resume")
+    print(*inspect(root, resume=sys.argv[1] == "resume"))
+
+
+if __name__ == "__main__":
+    main()

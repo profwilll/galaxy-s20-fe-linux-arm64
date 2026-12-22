@@ -106,12 +106,17 @@ def copy_disk(source):
         tmp.unlink(missing_ok=True)
 
 
-def check_disk(image):
+def check_disk(image, *, interrupted=False):
     # A non-writing check skips journal replay. Insist on a clean shutdown too.
     header = subprocess.check_output(["dumpe2fs", "-h", image], text=True,
                                      env={**os.environ, "LC_ALL": "C"})
     fields = {k.strip(): v.strip() for k, _, v in (line.partition(":") for line in header.splitlines())}
     flags = fields.get("Filesystem features", "").split()
+    if interrupted:
+        if not {"has_journal", "needs_recovery"} <= set(flags):
+            raise RuntimeError("Interrupted VM did not leave a journal requiring recovery")
+        # Boot the disposable disk to replay it. Do not repair it on the workstation.
+        return
     if (fields.get("Filesystem state") != "clean" or "needs_recovery" in flags
             or "has_journal" not in flags):
         raise RuntimeError("Guest disk is not a cleanly closed journaled filesystem")

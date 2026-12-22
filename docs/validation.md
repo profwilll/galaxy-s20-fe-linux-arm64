@@ -313,6 +313,31 @@ Separate local tests also rejected a mixed database and repository,
 unexpected fields and an existing destination. The backup was a disposable
 lab fixture. No personal projects or credentials were transferred.
 
+## Recovery from an abrupt VM stop
+
+Two attempts at the [interruption test](lab.md#abrupt-guest-stop-during-a-database-update)
+reached the new boot but returned no usable transaction evidence. The
+second captured an empty response. The controller had just transferred
+a helper over SSH without synchronizing the file or directories. The
+revised test explicitly synchronizes the helper and creates an identical
+control without requesting a flush. The control never runs.
+
+In a 377-second test using the board kernel on virt, the two copies had
+the same SHA-256 before the interruption. The writer held a transaction
+open with a 271,952-byte WAL. The controller confirmed the reader saw
+one committed row and a competing write was blocked. It stopped only
+the QEMU child. The ext4 header then required recovery.
+
+After a fresh launch, the synchronized program retained its hash while
+the 3,936-byte control file was empty. This reproduced a mechanism for
+the earlier failure. The WAL length and committed value survived, the
+uncommitted update and inserts were absent, and a new write, checkpoint,
+reopen and integrity check succeeded. The canary advanced from 1 to 4.
+Journald renamed both the system and user journal files after the
+unclean stop. The previous boot's job result was still readable.
+The final read-only ext4 check passed with `R8Q_INTERRUPTION_ACCEPTED`.
+This test leaves physical storage and battery behavior open.
+
 ## Emulated USB recovery link
 
 The [diskless serial experiment](diagnostics.md#usb-serial-diagnostics-without-a-root-disk)

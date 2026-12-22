@@ -123,6 +123,11 @@ vm: health
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --minutes "$(MINUTES)"
 
+.PHONY: vm-interrupt
+vm-interrupt: board-audit health
+	tools/fetch server
+	tools/builder python3 lab/interruption.py
+
 .PHONY: vm-restore
 vm-restore: health
 	tools/fetch server

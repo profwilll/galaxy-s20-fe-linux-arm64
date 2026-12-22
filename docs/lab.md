@@ -256,6 +256,43 @@ host. This exercise demonstrates application-level transfer between guests.
 It does not provide durable off-host backup, key escrow, uncommitted file
 recovery, resilience to sudden power loss or recovery of Samsung firmware.
 
+## Abrupt guest stop during a database update
+
+After `make kernel`, `make board-kernel` and `make rootfs`, run
+`make vm-interrupt`. It exercises an **abrupt VM termination** on a
+single disposable ext4 copy in the isolated builder. Never use this
+experiment on a phone, a running service or a real database.
+
+1. [The controller](../lab/interruption.py) checks for a private disk
+   copy, verifies the base installation and pins the guest host key.
+   It confirms that services and a checkpointed job are running.
+   It flushes the test program and its containing directories. It
+   writes an identical control file without requesting a flush.
+   This control is never executed. Its persistence is informational.
+2. A [non-root writer](../lab/guest/transaction) in tmux commits a
+   random value to [SQLite in WAL mode](https://sqlite.org/wal.html)
+   using [synchronous FULL](https://www.sqlite.org/pragma.html#pragma_synchronous).
+   It then updates the row and inserts 32 blobs without committing.
+   A small page cache forces the log to grow. The fixture explicitly
+   flushes the log and a size record while the transaction remains open.
+3. A second connection must read the committed row, pass an integrity
+   check and find that a write transaction is busy. Only then does the
+   controller terminate its own QEMU child without a guest shutdown.
+4. The controller requires the ext4 `needs_recovery` feature. It boots
+   the same disk in a new VM for [journal replay](https://docs.kernel.org/filesystems/ext4/journal.html).
+   It checks the host key, a changed boot ID, continued job progress,
+   the test program's SHA-256, the persisted log length and the
+   original committed value. It records the control file's state.
+5. Require a new write, a WAL checkpoint, both expected rows after
+   reopening and clean database and filesystem checks. Verify that
+   the journal contains a successful job from the previous boot.
+   The last marker is `R8Q_INTERRUPTION_ACCEPTED`.
+
+The workstation and its page cache stay up. The test does not model a
+controller losing power, write-cache behavior on UFS, a battery fault or
+guaranteed persistence of every log line. Keep independent backups and
+an external diagnostic channel.
+
 ## Virtual USB recovery channel
 
 Build the normal kernel and Debian root first. Then run
