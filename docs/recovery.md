@@ -10,7 +10,7 @@ build, user data and hardware trust state may be impossible to restore.
 
 | Check | Evidence on 2026-12-22 | Consequence |
 | --- | --- | --- |
-| Hardware | ADB reports `SM-G780G`, `r8q`, `kona`, `SM8250` and dual standby | Confirm **SM-G780G/DS** against the label. [LineageOS variant 1](https://wiki.lineageos.org/devices/r8q/variant1/) lists both designations. Exclude G780F and the [G781 family](https://wiki.lineageos.org/devices/r8q/variant2/) even when the codename matches. |
+| Hardware | ADB reports `SM-G780G`, `r8q`, `kona`, `SM8250` and dual standby. The test unit's owner confirmed the **SM-G780G/DS** label | Check the label on each handset. [LineageOS variant 1](https://wiki.lineageos.org/devices/r8q/variant1/) lists both designations. Exclude G780F and the [G781 family](https://wiki.lineageos.org/devices/r8q/variant2/) even when the codename matches. |
 | Stock firmware | ZTO, Android 12, PDA and bootloader `G780GXXS3CVJ1`, security patch 2022-10-01 | [Samsung's ZTO record](https://doc.samsungmobile.com/SM-G780G/ZTO/doc.html) links to the [build history](https://doc.samsungmobile.com/SM-G780G/018618210421/eng.html). Its newest listed build at review was `G780GXXSHEYJ1`, Android 13, released 2025-12-01 with patch 2025-10-01. Recheck availability and rollback compatibility before use. |
 | Boot state | `ro.boot.flash.locked=1`, vbmeta state `locked`, Verified Boot `green`, OEM unlock allowed `0`, warranty bit reported `0` | [Android boot states](https://source.android.com/docs/security/features/verifiedboot/boot-flow) explain the locked, verified boot. These properties do not establish whether the OEM unlock option will be available or whether Knox Guard permits changes. |
 | Storage | Separate `boot`, `dtbo`, `recovery`, `vbmeta`, `vbmeta_samsung`, `super` and `userdata`. No alternate boot slot observed. | Keep a recovery route independent of Android, the experimental root filesystem and Wi-Fi. Do not depend on A/B fallback or temporary Fastboot boot. |
@@ -50,6 +50,17 @@ Use the [model-specific button combinations](https://github.com/LineageOS/lineag
    seconds](https://www.samsung.com/au/support/mobile-devices/exit-out-of-safe-mode-or-android-recovery/)
    to restart. Never interrupt an active transfer. Confirm Android and ADB
    return. If either mode is inaccessible, defer the experiment.
+
+### Optional observer for a supervised rehearsal
+
+On a Linux host use `python3 tools/usb_watch.py` for one sample, or
+`python3 tools/usb_watch.py --seconds 600` for changes over ten minutes.
+This reads only Samsung USB vendor/product IDs from sysfs. It never opens a
+transport, requests a reboot or invokes a flashing program. Unplug unrelated
+Samsung devices first. More than one matching device makes the observation
+ambiguous. USB enumeration alone cannot identify the screen or prove that
+recovery works. Match transitions to the visible menus. Check normal Android
+afterward with [the probe](hardware.md).
 
 ## Prepare a stock restore kit
 
