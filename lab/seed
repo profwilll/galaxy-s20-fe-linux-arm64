@@ -25,7 +25,7 @@ trap finish EXIT
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 grep -qw r8q.seed /proc/cmdline
-grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+"$bb" grep -q linux,dummy-virt /sys/firmware/devicetree/base/compatible
 [ -f /r8q/base.packages ]
 for _ in 1 2 3 4 5; do [ ! -b /dev/vdb ] || break; sleep 1; done
 mount -t ext4 -o ro,nosuid,nodev /dev/vdb /mnt

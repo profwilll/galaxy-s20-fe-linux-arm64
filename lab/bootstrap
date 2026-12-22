@@ -14,7 +14,7 @@ finish() {
     set +e
     if [ "$code" -ne 0 ]; then
         echo "R8Q_BOOTSTRAP_FAILED $code"
-        "$bb" tail -n 30 /debootstrap/debootstrap.log || true
+        [ ! -f /debootstrap/debootstrap.log ] || "$bb" tail -n 30 /debootstrap/debootstrap.log
     fi
     "$bb" sync
     if "$bb" mount -t ext4 -o remount,ro /dev/vda / &&
@@ -42,16 +42,18 @@ set -- /var/lib/apt/lists/*_binary-arm64_Packages
 "$bb" umount "$1"
 "$bb" rm /r8q/offline-Packages
 [ -r /proc/mounts ] || "$bb" mount -t proc proc /proc
-[ "$(dpkg --print-architecture)" = arm64 ]
+# BusyBox sh can resolve an applet before PATH. Pin Debian administration tools.
+[ "$(/usr/bin/dpkg --print-architecture)" = arm64 ]
 [ -x /usr/lib/systemd/systemd ] && [ -x /usr/sbin/sshd ] || exit 1
-[ -z "$(dpkg --audit)" ]
+audit=$(/usr/bin/dpkg --audit)
+[ -z "$audit" ]
 # No identities from the preparation VM in a reusable base.
 rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id /var/lib/systemd/random-seed
 : >/etc/machine-id
 ln -sf /etc/machine-id /var/lib/dbus/machine-id
-passwd -l root
-apt-get clean
+/usr/bin/passwd -l root
+/usr/bin/apt-get clean
 printf '%s\n' 'deb https://deb.debian.org/debian trixie main' \
     'deb https://deb.debian.org/debian trixie-updates main' \
     'deb https://deb.debian.org/debian-security trixie-security main' >/etc/apt/sources.list
-dpkg-query -W >/r8q/base.packages
+/usr/bin/dpkg-query -W >/r8q/base.packages
