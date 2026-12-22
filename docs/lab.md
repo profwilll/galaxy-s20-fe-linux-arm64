@@ -101,6 +101,34 @@ run. The minimum is one new agent completion per full eleven minutes, allowing
 for emulation and the tool timeout. A long observation starts only after all
 three boots and the operator's separate CLI check pass.
 
+### Summarize one complete observation
+
+After `make rootfs`, capture one run per file. Keep both the full log and
+any summaries private pending review. The following subshell stops on the
+first failure.
+
+```sh
+(
+    set -eu
+    umask 077
+    mkdir -p .local/work
+    log=$(mktemp .local/work/agent-hour.XXXXXXXX)
+    printf '%s\n' "$log"
+    make vm-clients MINUTES=60 >"$log" 2>&1
+    python3 tools/soak_report.py "$log"
+)
+```
+
+The [summary tool](../tools/soak_report.py) expects a positive number of
+minutes. It accepts the base and client profiles. It checks the boot order,
+authentication, persistence markers, counts, elapsed time and final success
+marker. It discards unrelated console text. Use `cold.agent_advance` for
+completed supervised tasks **during** the observation. The final count also
+includes the startup period. The operator's separate check is excluded from
+both counters. `MemAvailable` estimates available RAM in the entire guest.
+The report checks local output for consistency. It cannot establish the
+origin of a log.
+
 ## Logs and reproducibility
 
 Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,

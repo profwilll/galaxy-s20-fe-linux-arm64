@@ -1,0 +1,61 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import soak_report as soak
+
+
+def sample(*, clients=True, telemetry=False):
+    lines = ["This line contains private information", "R8Q_SEED_OK"]
+    for index, phase in enumerate(("first", "reboot", "cold", None), 1):
+        if phase:
+            lines.append(f"{phase} SSH ready after 2.0s")
+            if index == 1:
+                lines.append(soak.AUTH)
+            lines.append(soak.ACTIVE)
+        if clients:
+            lines.append(f"Supervised agent completions {index}")
+            if telemetry:
+                lines.append('Agent cgroup {"peak_kib":8000,"peak_tasks":11,"cpu_us":5000,'
+                             '"throttled_us":200,"high_events":0,"max_events":0}')
+        lines.append(f"Job checkpoint {index}, free estimate {200-index} KiB")
+        if clients and phase == "first":
+            lines.append("R8Q_CODEX_TOOL_OK")
+            if telemetry:
+                lines.extend(soak.LOCAL_TESTS)
+        if phase in ("reboot", "cold"):
+            lines.append(soak.HISTORY)
+    lines += ["Observed 1 intervals over 62.6s", "R8Q_VM_ACCEPTED"]
+    return "\n".join(lines)
+
+
+class SoakReport(unittest.TestCase):
+    def test_count_cold_progress_only_and_drop_arbitrary_text(self):
+        for clients in (True, False):
+            result = soak.report(sample(clients=clients))
+            self.assertNotIn("private", str(result))
+            self.assertEqual(result["cold"]["observations"], 2)
+            self.assertEqual(result["cold"]["canary_advance"], 1)
+            self.assertEqual(result["cold"]["min_available_kib"], 196)
+            self.assertEqual(result["cold"].get("agent_advance"), 1 if clients else None)
+
+    def test_cgroup_summary_requires_every_observation(self):
+        log = sample(telemetry=True)
+        data = soak.report(log)
+        self.assertEqual(data["cold"]["agent_peak_kib"], 8000)
+        self.assertEqual(data["cold"]["agent_peak_tasks"], 11)
+        self.assertTrue(data["local_client_checks"])
+        for marker in ["Agent cgroup ", *soak.LOCAL_TESTS, '"peak_tasks":11']:
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                soak.report(log.replace(marker, "Missing ", 1))
+
+    def test_partial_concatenated_or_stalled_runs_fail(self):
+        log = sample()
+        for bad in (log[:-10], log + "\n" + log, log.replace(" 62.6s", " 59.0s"),
+                    log.replace(soak.AUTH, ""), log.replace(" 1 intervals", " 2 intervals"),
+                    log.replace("Job checkpoint 4", "Job checkpoint 3"),
+                    log.replace("cold SSH", "first SSH"),
+                    log.replace("completions 3", "completions 2")):
+            with self.subTest(sample=bad), self.assertRaises(ValueError):
+                soak.report(bad)

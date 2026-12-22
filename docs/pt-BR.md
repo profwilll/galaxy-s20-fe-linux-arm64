@@ -27,6 +27,10 @@ ficam fora do escopo.
   root e uma chave estranha. O histórico Git, os registros e o progresso
   de uma tarefa sobreviveram. O laboratório também verificou comunicação
   serial e uma sessão SSH por uma rede USB inteiramente virtual.
+- Na VM, o Codex concluiu 16 tarefas supervisionadas, 13 durante a janela
+  de uma hora. O cliente executou uma ferramenta real para ler um arquivo
+  aleatório. O provedor local simulado conferiu o resultado. A integração
+  com um modelo remoto e o uso prolongado no Galaxy permanecem pendentes.
 - Duas instâncias ARM64 do Tailscale se comunicaram com um servidor de
   controle de teste. A sessão SSH pôde ser reaberta após reiniciar o
   daemon. Em outra VM, a estação voltou a se associar ao Wi-Fi simulado
@@ -74,6 +78,10 @@ O alvo `pstore` provoca uma falha intencional **apenas em uma VM sem discos**.
 Os detalhes estão nos guias de [compilação](build.md), [diagnóstico](diagnostics.md)
 e [instalação do Debian virtual](lab.md). Os testes com os clientes de
 desenvolvimento exigem também Node 22 e npm 10 no computador.
+Após `make rootfs`, use `make vm-clients MINUTES=60` para acompanhar uma
+hora de execução. O [guia de medição](lab.md#summarize-one-complete-observation)
+explica como guardar o registro local e obter um resumo sem copiar sua saída
+completa.
 
 Para obter um relatório de leitura do celular, use uma versão recente do ADB
 com apenas um aparelho USB autorizado. Guarde o resultado localmente.

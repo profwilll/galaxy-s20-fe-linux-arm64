@@ -159,6 +159,38 @@ The profile disk, root copy and final shutdown checks completed successfully.
   on a disposable VM. Fixed PCI slots for the root and profile disks
   resolved the issue. The successful sequence above used those slots.
 
+## One hour of supervised Codex tasks under ARM64 emulation
+
+The `make vm-clients MINUTES=60` run using the job later committed in
+[8e4514f](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/8e4514f)
+completed in 4,550 seconds including staging, three boots and shutdown.
+The pinned CLI actually executed a shell tool in its read-only profile with
+an ephemeral home. A deterministic local provider accepted the randomly
+generated file contents. The operator's independent CLI check also passed.
+This first version checked the read operation. It did not attempt a write.
+
+| Observation | Result |
+| --- | --- |
+| SSH ready at first boot, warm reboot, cold launch | 82.6, 73.5, 77.9 s |
+| Supervised task count on those boots | 1, 2, 3 |
+| Canary checkpoints on those boots | 2, 10, 13 |
+| Cold window | 61 observations, 60 intervals in 3,618.8 s |
+| New supervised tasks in this window | 13, final count 16 |
+| New canary checkpoints in this window | 120, final count 133 |
+| Guest MemAvailable during the window | 1,311,748–1,363,452 KiB |
+
+The job retained its counter across both restarts. No unexpected supervised
+agent restart occurred. The separate canary recovered once per boot. The
+last disk check completed all five passes and the run ended in
+`R8Q_VM_ACCEPTED`. See [how to produce a summary](lab.md#summarize-one-complete-observation).
+
+The first run used the original TCG cache setting. The host container memory
+limit was raised from 2,400 to 2,800 MiB during this run. Guest RAM stayed at
+1,536 MiB. Later runs use the bounded TCG cache. The virtual console recorded
+timer latency and `VFS: Mount too revealing` warnings. The CLI completed the
+file reads. This result alone cannot establish sandbox isolation, real model
+availability, phone power use or long-term reliability.
+
 ## Emulated USB recovery link
 
 The dedicated `6.18.70-r8q-usb-lab` build booted on the same ARM64 virtual
