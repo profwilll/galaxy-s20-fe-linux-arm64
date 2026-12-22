@@ -116,3 +116,36 @@ entry ID and revision separately from root `qcom,board-id` cells. The tests
 include a synthetic entry whose index is 3 and whose board cells are 8 and 6.
 This is an example of independent fields. The exact Samsung image has yet to
 be examined. No result selects a boot image or authorizes a write.
+
+### Check the boot image layout offline
+
+The [LineageOS common board definition](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/BoardConfigCommon.mk#L52-L79)
+suggests an [Android boot header v2](https://source.android.com/docs/core/architecture/bootloader/boot-image-header).
+This remains a hypothesis for the Samsung firmware. The
+[reader](../tools/inspect_boot.py) uses the
+[AOSP packed layout](https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main/include/bootimg/bootimg.h)
+and [page arithmetic](https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main/unpack_bootimg.py).
+It checks the declared kernel, ramdisk, second stage, recovery overlay and
+DTB spans against the input and supplied capacity. It handles
+[concatenated FDTs and plain v0 tables](https://source.android.com/docs/core/architecture/bootloader/dtb-images).
+It reports the selected tree hash and any root board ID cells. No kernel
+command line, board name or payload is exported.
+
+Use the matching uncompressed `boot.img` locally. The example uses the
+observed **DTB** index 0 and 65,536 KiB boot partition. The separate
+**DTBO** index 3 belongs to the overlay image above. Repeat the probe and
+use the correct inputs for each build. Never mix a tree and an overlay
+from different releases.
+
+```sh
+make builder
+tools/builder python3 tests/boot.py
+# Optional private copy in .local/sources/boot.img
+tools/builder python3 tools/inspect_boot.py /sources/boot.img --dtb-index 0 --partition-kib 65536
+```
+
+The maximum input is 128 MiB. The test fixtures contain synthetic headers
+and device trees built with dtc. The reader reports bytes following the last
+aligned section without interpreting them. It cannot verify provenance,
+signatures, load addresses, bootloader selection or hardware compatibility.
+A parsing failure requires investigation, never an edited boot image.
