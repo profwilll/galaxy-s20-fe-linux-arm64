@@ -48,6 +48,35 @@ real kernel experiment, resolve the conflicting memory maps in the
 channel. A console reported by a kernel source file does not establish
 physical access to a UART or its signal voltage.
 
+## Offline CPU temperature checks
+
+Both `make dtb` and `make kernel` inspect the headless DTB. The
+[thermal test](../tests/thermal.py) resolves phandles, the numeric references
+between nodes in the compiled tree. It checks the eight CPUs against the
+three [SM8250 frequency domains](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L6266-L6300)
+and checks the twelve [CPU sensor zones](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L6301-L6816).
+Cores 0 to 3 each have one zone. Cores 4 to 7 have separate top and bottom
+zones. Both passive trips in each zone must reference the expected CPU
+cooling group. The two passive trip values must precede the critical trip.
+The test does not set or recommend operating temperatures.
+
+The reference DTB passed. The [negative checks](../tests/thermal-negative.sh)
+disabled the sensor, replaced a cooling target and changed a critical trip
+to passive on separate temporary copies. Each change failed the test.
+The original file's SHA-256 remained unchanged. The kernel tests also require
+built-in CPU frequency control, thermal framework, Qualcomm TSENS and the
+SPMI temperature alarm.
+
+For real commissioning, inventory the [thermal sysfs entries](https://docs.kernel.org/driver-api/thermal/sysfs-api.html),
+check sensor names and sample freshness, and correlate cooling activity with
+observed frequency changes and an external instrument. Verify the
+[power supply readings](https://docs.kernel.org/power/power_supply_class.html)
+and charging safeguards independently. The battery, USB connector and
+charger are separate from the CPU zones. Missing battery telemetry, unclear
+units or a sensor stuck at a fixed value need investigation before a load
+test. Never force trips, write to charging registers or disable a cooling
+device to test the monitor.
+
 ## Once a trusted Debian system boots
 
 Use the first working channel to review evidence before repeated reboots.

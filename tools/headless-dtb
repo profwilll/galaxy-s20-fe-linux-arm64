@@ -13,5 +13,7 @@ gcc -E -nostdinc -I "$includes" -I "$board" -undef -D__DTS__ -x assembler-with-c
     -Wno-interrupt_map -Wno-simple_bus_reg -o "$out/$name.dtb"
 cd "$out"
 /repo/tests/headless.sh "$name.dtb"
+python3 /repo/tests/thermal.py "$name.dtb"
+/repo/tests/thermal-negative.sh "$name.dtb"
 sha256sum "$name.dtb" >headless.sha256
 cat headless.sha256
