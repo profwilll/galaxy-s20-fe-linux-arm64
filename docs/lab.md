@@ -159,6 +159,15 @@ both counters. `MemAvailable` estimates available RAM in the entire guest.
 The report checks local output for consistency. It cannot establish the
 origin of a log.
 
+To exercise the [other kernel build](build.md#experimental-board-driver-build),
+use `make vm-board-clients MINUTES=60` for the capture and
+`python3 tools/soak_report.py --require-board "$log"` for analysis.
+The parser requires three matching board releases in boot order, timing
+measurements and cgroup readings for the client profile. Long runs must
+also advance the health sample count consistently with the 100-second
+gap limit. Older logs without telemetry are supported by the regular
+parser for comparison.
+
 New runs record timer age and gaps between consecutive guest health samples.
 A gap over 100 seconds or non-increasing sample times fail the test. The first
 record may arrive late during boot. A successful interval check cannot rule

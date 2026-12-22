@@ -75,6 +75,31 @@ class SoakReport(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     soak.report(item)
 
+    def test_board_report_requires_three_consistent_identifications_and_timings(self):
+        fixture = sample(telemetry=True, timed=True)
+        release = "6.18.70-r8q-board-lab"
+        marker = "Board lab build verified over SSH: " + release
+        log = fixture.replace("after 2.0s", "after 2.0s\n" + marker)
+        result = soak.report(log, require_board=True)
+        self.assertEqual(result["board_release"], release)
+        self.assertNotIn("board_release", soak.report(fixture))
+        for wrong in (fixture, log.replace(marker, "", 1), log.replace("6.18.70", "6.18.71", 1),
+                      log.replace("r8q-board-lab", "r8q-lab"), log.replace(release, "private text"),
+                      "\n".join(x for x in log.splitlines() if not x.startswith("Observation "))):
+            with self.assertRaises(ValueError):
+                soak.report(wrong, require_board=True)
+
+    def test_timer_counts_must_progress_during_longer_windows(self):
+        log = sample(clients=False, timed=True)
+        # Add a second interval where the reported timer history has frozen.
+        first, final = log.split("Observed ")
+        extra = first[first.rfind("Observation "):].replace("Job checkpoint 4", "Job checkpoint 5")
+        final = final.replace("1 intervals over 62.6", "2 intervals over 122.6")
+        soak.report(first + extra + "Observed " + final)
+        frozen = (first + extra).replace('"samples": 4', '"samples": 3')
+        with self.assertRaises(ValueError):
+            soak.report(frozen + "Observed " + final)
+
     def test_partial_concatenated_or_stalled_runs_fail(self):
         log = sample()
         for bad in (log[:-10], log + "\n" + log, log.replace(" 62.6s", " 59.0s"),

@@ -10,6 +10,7 @@ AUTH = "SSH verified with pinned host key. Invalid key and root denied."
 ACTIVE = "Active services, TUN, unauthenticated Tailscale and restart verified."
 HISTORY = "Previous boot journal, repository and job state persisted."
 DONE = "R8Q_VM_ACCEPTED"
+BOARD = "Board lab build verified over SSH: "
 LOCAL_TESTS = ["Codex sandbox denied a write to the test workspace.", "R8Q_GH_CONFIG_OK",
                "R8Q_VERCEL_PREF_OK", "R8Q_SUPABASE_PROJECT_OK", "R8Q_AI_MEMORY_OK"]
 TIMING_FIELDS = {"samples", "age_s", "max_gap_s", "ram_us", "agent_ms"}
@@ -57,14 +58,14 @@ def timer_report(observations, agents):
     return result
 
 
-def report(text):
+def report(text, *, require_board=False):
     lines = text.splitlines()
     require(lines and lines[-1] == DONE and lines.count(DONE) == lines.count("R8Q_SEED_OK") == 1)
     clients = "R8Q_CODEX_TOOL_OK" in lines
     metrics = any(line.startswith("Agent cgroup ") for line in lines)
     require(clients or not metrics)
     boots, jobs, memory, agents, usage, times = {}, [], [], [], [], []
-    events, observations = [], []
+    events, observations, releases = [], [], []
     for line in lines:
         if line in (AUTH, ACTIVE, HISTORY, "R8Q_SEED_OK", "R8Q_CODEX_TOOL_OK", *LOCAL_TESTS):
             events.append(line)
@@ -74,6 +75,11 @@ def report(text):
         elif match := re.fullmatch(r"Supervised agent completions (\d+)", line):
             events.append("agent")
             agents.append(int(match[1]))
+        elif line.startswith(BOARD):
+            release = line.removeprefix(BOARD)
+            require(re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,3}\.[0-9]{1,3}-r8q-board-lab", release))
+            releases.append(release)
+            events.append("board")
         elif line.startswith("Agent cgroup "):
             events.append("metrics")
             usage.append(counters(line.removeprefix("Agent cgroup "), FIELDS))
@@ -95,12 +101,15 @@ def report(text):
     require(1 <= minutes <= 1440 and minutes * 60 <= duration < (minutes + 1) * 60)
     point = (["agent"] if clients else []) + (["metrics"] if metrics else [])
     point += (["timing"] if observations else []) + ["job"]
-    expected = ["R8Q_SEED_OK", "first", AUTH, ACTIVE, *point]
+    require(not require_board or (releases and observations and (not clients or metrics)))
+    require(not releases or (len(releases) == 3 and len(set(releases)) == 1))
+    identity = ["board"] if releases else []
+    expected = ["R8Q_SEED_OK", "first", *identity, AUTH, ACTIVE, *point]
     if clients:
         expected.append("R8Q_CODEX_TOOL_OK")
         if metrics:
             expected.extend(LOCAL_TESTS)
-    expected += ["reboot", ACTIVE, *point, HISTORY, "cold", ACTIVE, *point, HISTORY]
+    expected += ["reboot", *identity, ACTIVE, *point, HISTORY, "cold", *identity, ACTIVE, *point, HISTORY]
     require(events == expected + point * minutes + ["duration"])
     require(all(b > a for a, b in zip([0] + jobs, jobs)) and min(memory) > 0)
     cold = {"observations": minutes + 1, "duration_s": duration,
@@ -125,18 +134,24 @@ def report(text):
         for name in ("cpu_us", "throttled_us", "high_events", "max_events"):
             cold["agent_delta_" + name] = usage[-1][name] - usage[2][name]
         result["local_client_checks"] = True
+    if releases:
+        result["board_release"] = releases[0]
     if observations:
         cold.update(timer_report(observations, agents))
+        # Allow for the position of the first and last observations between samples.
+        require((cold["timer_advance"] + 1) * 100 >= minutes * 60)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--require-board", action="store_true",
+                        help="require three matching board releases and full telemetry")
     args = parser.parse_args()
     try:
         require(not args.log.is_symlink() and args.log.is_file() and args.log.stat().st_size <= 8 << 20)
-        result = report(args.log.read_text(errors="replace"))
+        result = report(args.log.read_text(errors="replace"), require_board=args.require_board)
     except (OSError, ValueError, RecursionError):
         print("No summary. Check for missing, partial or inconsistent test output.", file=sys.stderr)
         return 2
