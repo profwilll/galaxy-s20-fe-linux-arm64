@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# QEMU only. Never mount the simulated logical units.
+[ "$$" -eq 1 ] || exit 1
+export PATH=/bin
+bb=/bin/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs -o ro sysfs /sys
+if ! "$bb" tr '\000' '\n' </sys/firmware/devicetree/base/compatible | "$bb" grep -Fxq linux,dummy-virt ||
+    ! "$bb" grep -Eq '(^|[[:space:]])r8q[.]ufs_test([[:space:]]|$)' /proc/cmdline ||
+    ! "$bb" uname -r | "$bb" grep -Eq '^[0-9.]+-r8q-ufs-lab$'; then
+    echo R8Q_UNSUPPORTED_MACHINE
+    while :; do "$bb" sleep 60; done
+fi
+finish() {
+    echo "$1"
+    "$bb" poweroff -f
+    while :; do "$bb" sleep 60; done
+}
+set -- /sys/bus/pci/drivers/ufshcd/*:*:*.*
+if [ ! -L "$1" ]; then
+    if /bin/r8q-ufs >/dev/null; then finish R8Q_UFS_UNEXPECTED; fi
+    finish R8Q_UFS_ABSENT
+fi
+if [ "$#" != 1 ] || [ "$("$bb" cat "$1/vendor")" != 0x1b36 ] ||
+    [ "$("$bb" cat "$1/device")" != 0x0013 ]; then
+    finish R8Q_UFS_WRONG_CONTROLLER
+fi
+# SCSI discovery can still be in progress after the controller binds.
+for _ in $("$bb" seq 1 45); do
+    set -- /sys/block/sd[a-z]/sd[a-z][0-9]*
+    if [ "$#" = 7 ]; then
+        /bin/r8q-ufs || finish R8Q_UFS_CAPTURE_FAILED
+        finish R8Q_UFS_DONE
+    fi
+    "$bb" sleep 1
+done
+finish R8Q_UFS_TIMEOUT

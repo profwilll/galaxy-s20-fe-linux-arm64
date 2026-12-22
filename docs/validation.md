@@ -283,6 +283,32 @@ passed with `R8Q_BINDINGS_ACCEPTED`. The eight reference artifact hashes
 still matched. A separate 25-node list was generated for r8q. No handset
 driver ran in this test.
 
+## UFS regulator checks and virtual discovery
+
+The [UFS comparison](research/ufs.md) passed on the headless DTB
+and the four downstream candidates. Three tests then changed a PHY
+link, substituted a different regulator with the same voltage and
+replaced the downstream VCC consumer range with the regulator range.
+All three changes were detected. These are static checks.
+
+With `CONFIG_SCSI_UFSHCD_PCI=y` in the separate UFS lab kernel
+(Image SHA-256 prefix `60d3ae24135cfed4`), the no-controller boot
+reported `R8Q_UFS_ABSENT`. The positive run observed four units of
+12, 8, 8 and 16 MiB, all with 4,096-byte logical blocks. Linux found
+all seven synthetic GPT entries including nonconsecutive partition
+numbers. Two assignments satisfied whole-disk sizes alone. Adding a
+4,052 KiB second partition reduced that to one. A single 4 KiB change
+left zero. All four files retained their original SHA-256 digests.
+The controller reported `R8Q_UFS_GEOMETRY_OK` and `R8Q_UFS_UNCHANGED`.
+Comparing that fixture against the actual stock report detected
+**zero** assignments across the four units and 24 selected partitions.
+
+QEMU 10.0.13 failed the UniPro RX and TX lane queries and rejected
+the UFS timestamp operation. The lab reports
+`R8Q_UFS_POWER_MODE_UNAVAILABLE` and `R8Q_UFS_TIMESTAMP_REFUSED`.
+A successful partition scan cannot validate either operation or
+predict behavior on the physical controller.
+
 ## Debian 13 server under QEMU virt
 
 The offline bootstrap reported `R8Q_BOOTSTRAP_OK` after about 1,147 guest
@@ -622,6 +648,20 @@ down and the disk check passed. No reconnect logic ran inside the pane.
 With the signed regulatory data added, the combined outage test passed
 again in 280 seconds. The negative and positive database checks preceded
 the SSH, Tailscale, canary and tmux evidence.
+
+## Network and application recovery repeats
+
+Four additional runs from a common checkout used disposable disks.
+Each ran alongside an independent, longer agent test. Times include
+profile preparation and the final filesystem checks. Cached inputs
+and concurrent work affect these measurements.
+
+| Command | Elapsed | Controller evidence |
+| --- | ---: | --- |
+| `make vm-usb` | 254 s | Both gadget functions, SSH, automatic address assignment and SSH after a link outage |
+| `make vm-tailnet` | 182 s | Encrypted tunnel, SSH and reconnection with the restarted peer |
+| `make vm-wifi-tailnet` | 338 s | Regulatory data checks, both routes down, job progress, reassociation, SSH via the restored tunnel and the original tmux process |
+| `make vm-restore` | 412 s | 11,384-byte backup, deletion of the source disk copy, fresh identity, truncated backup rejected and recovery verified |
 
 ## What is still unproven
 

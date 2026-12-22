@@ -8,7 +8,7 @@ src="/sources/$(/repo/tools/kernel-release)"
 out=/work/kernel
 fragments=(/repo/kernel/headless.config)
 case ${1:-} in
-    --usb-lab|--wifi-lab|--board-lab|--timer-lab)
+    --usb-lab|--wifi-lab|--board-lab|--timer-lab|--ufs-lab)
         variant=${1#--}
         out=/work/${variant%-lab}-kernel
         fragments+=("/repo/kernel/$variant.config")
@@ -18,7 +18,7 @@ case ${1:-} in
         fi
         ;;
     --dtb-only|"") ;;
-    *) echo 'Expected --dtb-only, --usb-lab, --wifi-lab, --board-lab, --timer-lab or no argument' >&2; exit 2 ;;
+    *) echo 'Expected --dtb-only, --usb-lab, --wifi-lab, --board-lab, --timer-lab, --ufs-lab or no argument' >&2; exit 2 ;;
 esac
 mkdir -p "$out"
 cd "$src"
@@ -35,6 +35,7 @@ if [[ ${1:-} == --usb-lab ]]; then /repo/tests/usb-kernel.sh "$out"; fi
 if [[ ${1:-} == --wifi-lab ]]; then /repo/tests/wifi-kernel.sh "$out"; fi
 if [[ ${1:-} == --board-lab ]]; then /repo/tests/board-kernel.sh "$out"; fi
 if [[ ${1:-} == --timer-lab ]]; then /repo/tests/timer-kernel.sh "$out"; fi
+if [[ ${1:-} == --ufs-lab ]]; then /repo/tests/ufs-kernel.sh "$out"; fi
 if [[ ${1:-} == --dtb-only ]]; then exit 0; fi
 kmake Image
 cd "$out"

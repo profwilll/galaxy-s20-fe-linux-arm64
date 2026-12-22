@@ -67,13 +67,18 @@ def embedded(path, sha):
         return parse(body)
 
 
-def capacities(path):
+def reference_partitions(path):
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_BYTES)
     probe = compare_probes.load(path)
     props, parts = probe["properties"], probe["partitions"]
     require(probe["model_mismatches"] == [] and props["ro.product.name"] == "r8qxx"
             and props["ro.soc.model"] == "SM8250" and props["ro.product.device"] == "r8q"
             and re.fullmatch(r"G780G[A-Z0-9]{8,12}", props["ro.bootloader"]))
+    return parts
+
+
+def capacities(path):
+    parts = reference_partitions(path)
     sizes, blocks = {}, set()
     for name in SELECTED:
         size, node = parts[name]["kib"], parts[name]["block"]

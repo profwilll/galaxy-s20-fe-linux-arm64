@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Read numeric sysfs geometry from Linux UFS hosts. No block device opens.
+set -eu
+sys=${1:-/sys}
+number() {
+    IFS= read -r n <"$1" || return 1
+    case "$n" in ''|*[!0-9]*) return 1 ;; esac
+    [ "${#n}" -le 16 ] || return 1
+    printf '%s' "$n"
+}
+capture() {
+    owner=
+    printf 'R8Q_UFS_BEGIN 1\n'
+    for disk in "$sys"/block/sd[a-z]; do
+        [ -L "$disk/device" ] || continue
+        address=$(readlink -f "$disk/device")
+        # The SCSI path ends in hostN/targetH:C:T/H:C:T:L.
+        host=${address%/*}
+        host=${host%/*}
+        driver=$(readlink -f "${host%/*}/driver") || continue
+        case "${driver##*/}" in ufshcd|ufshcd-qcom) ;; *) continue ;; esac
+        [ -d "$driver" ] || return 1
+        [ -z "$owner" ] || [ "$owner" = "$host" ] || return 1
+        owner=$host
+        lun=${address##*:}
+        case "$lun" in [0-7]) ;; *) return 1 ;; esac
+        logical=$(number "$disk/queue/logical_block_size")
+        sectors=$(number "$disk/size")
+        printf 'R8Q_UFS_UNIT %s %s %s\n' "$lun" "$logical" "$sectors"
+        for part in "$disk"/sd[a-z][0-9]*; do
+            [ -d "$part" ] || continue
+            index=$(number "$part/partition")
+            start=$(number "$part/start")
+            size=$(number "$part/size")
+            printf 'R8Q_UFS_PART %s %s %s %s\n' "$lun" "$index" "$start" "$size"
+        done
+    done
+    [ -n "$owner" ] || return 1
+    printf 'R8Q_UFS_END\n'
+}
+capture 2>/dev/null

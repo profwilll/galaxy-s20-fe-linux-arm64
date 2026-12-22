@@ -13,7 +13,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/verify-regdb tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/timer-reset lab/timer-init tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test tools/test-bindings src/bindings src/idle lab/bindings-init'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/verify-regdb tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/timer-reset lab/timer-init tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test tools/test-bindings src/bindings src/idle lab/bindings-init tools/test-ufs src/ufs lab/ufs-init'
 
 verify-kernel:
 	tools/verify-kernel
@@ -65,6 +65,12 @@ board-idle: board-audit
 	tools/builder bash -ec 'for ref in /work/{reference,aucb}/candidate-{03,06}.dtb; do \
 		/repo/tests/idle.sh /work/board-kernel/sm8250-samsung-r8q-headless.dtb "$$ref"; \
 	done; /repo/tests/idle-negative.sh'
+
+.PHONY: board-ufs
+board-ufs: board-audit
+	tools/builder bash -ec '/repo/tests/ufs-wiring.sh /work/board-kernel/sm8250-samsung-r8q-headless.dtb board; \
+		for ref in /work/{reference,aucb}/candidate-{03,06}.dtb; do \
+		/repo/tests/ufs-wiring.sh "$$ref" downstream; done; /repo/tests/ufs-wiring-negative.sh'
 
 .PHONY: vm-handoff
 vm-handoff: board-audit initramfs
@@ -138,6 +144,14 @@ early-usb: initramfs
 
 pstore: initramfs
 	tools/builder tools/pstore
+
+.PHONY: ufs-kernel vm-ufs
+ufs-kernel:
+	tools/fetch kernel
+	tools/builder tools/kernel --ufs-lab
+
+vm-ufs: initramfs
+	tools/builder tools/test-ufs
 
 .PHONY: timer-kernel vm-timer-reset
 timer-kernel:

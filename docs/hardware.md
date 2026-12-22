@@ -92,6 +92,12 @@ Two logical metadata slots do not establish A/B boot support. The names
 `boot` and `recovery` were unsuffixed and no slot suffix was reported.
 Do not treat cache as an available ESP or userdata as an empty disk.
 
+Two reported units had the same capacity of 8,192 KiB. The
+[UFS checks](research/ufs.md) cover controller and regulator wiring,
+Linux enumeration on synthetic media and the limits of a comparison
+based on selected partition sizes. No native UFS capture exists for
+this handset.
+
 ## Implications
 
 Stock IKCONFIG shows UFS, F2FS, ext4, TUN, USB NCM, namespaces, seccomp and

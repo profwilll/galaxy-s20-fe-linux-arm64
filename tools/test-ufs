@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Stage the UFS-only observer separately from the normal early-boot archive.
+set -euo pipefail
+cd /work
+/repo/tests/ufs-kernel.sh /work/ufs-kernel
+(cd ufs-kernel && sha256sum -c SHA256SUMS)
+sed -e '/^file \/bin\/r8q-health /d' -e 's|/repo/kernel/init |/repo/lab/ufs-init |' \
+    /repo/kernel/initramfs.list >ufs.list
+grep -Fxq 'file /init /repo/lab/ufs-init 0755 0 0' ufs.list
+cat >>ufs.list <<'FILES'
+slink /bin/readlink /bin/busybox 0777 0 0
+file /bin/r8q-ufs /repo/src/ufs 0755 0 0
+FILES
+./gen_init_cpio -t 1797724800 ufs.list | gzip -n -9 >ufs.cpio.gz
+python3 /repo/lab/ufs_lab.py
