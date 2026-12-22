@@ -62,6 +62,10 @@ board-idle: board-audit
 		/repo/tests/idle.sh /work/board-kernel/sm8250-samsung-r8q-headless.dtb "$$ref"; \
 	done; /repo/tests/idle-negative.sh'
 
+.PHONY: vm-handoff
+vm-handoff: board-audit initramfs
+	tools/builder python3 lab/handoff.py
+
 .PHONY: vm-bindings
 vm-bindings: board-audit initramfs
 	tools/builder tools/test-bindings

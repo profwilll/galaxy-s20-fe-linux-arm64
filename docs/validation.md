@@ -179,6 +179,24 @@ The two DTBs were checked offline. The headless one preserved the UFS
 configuration, USB peripheral mode and reserved ramoops region, with three
 DSPs disabled. Neither Samsung DTB was used to boot the QEMU virt machine.
 
+### Early memory layout on QEMU virt
+
+The [paused VM check](build.md#verify-the-early-arm64-memory-layout)
+found the same virtual addresses for both builds. The loader occupied
+40 bytes at `0x40000000`. The raw kernel started at `0x40200000`, the
+1,315,727-byte initramfs at `0x48000000` and the 1 MiB virtual DTB
+buffer at `0x48200000`. Neither effective kernel range overlapped the
+other entries. A synthetic initramfs placed just after the file but
+inside the effective kernel range failed the check as expected.
+
+| Kernel | File bytes | Effective bytes in Image header | Additional bytes in RAM |
+| --- | ---: | ---: | ---: |
+| Base | 30,638,592 | 31,326,208 | 687,616 |
+| Board experiment | 30,777,856 | 31,522,816 | 744,960 |
+
+These placements apply only to QEMU's direct loader. They give no
+evidence about the physical address map on the Samsung device.
+
 ### Board driver experiment
 
 With the same headless DTB, the [driver audit](build.md#experimental-board-driver-build)
