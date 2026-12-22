@@ -200,6 +200,20 @@ build from the third reference tree with a separately extracted source
 archive. The config, Image, built-in metadata, upstream DTB and headless
 DTB digests agreed. The QEMU boot and eight base comparisons passed again.
 
+### Power state comparison
+
+`make board-idle` checked eight CPU links in the headless DTB and membership
+in two groups in each of four downstream trees. CPU entry, exit and minimum
+residency figures matched. Cluster entry differed by one microsecond.
+The two descriptions of the watchdog used different interrupts.
+The [negative tests](../tests/idle-negative.sh) changed a CPU-to-state
+link, a cluster mode and one interrupt flag in scratch copies. All three
+changes were rejected. A second run also verified the PSCI and watchdog
+configuration of the experimental board kernel. The
+[policy review](research/kernel.md#cpu-idle-and-hardware-watchdog-comparison)
+covers the differences between the Android post-boot service and Linux.
+No physical power state transition or watchdog was tested.
+
 ### Linux binding validation
 
 With [dt-schema 2026.12](build.md#validate-device-trees-against-the-kernels-schemas),

@@ -37,6 +37,91 @@ boot read-only or establish the clock offset. Validate wall time and network
 time synchronization before relying on TLS or unattended timers. No
 charging, PCIe, hardware Wi-Fi or bootloader change is part of this experiment.
 
+## CPU idle and hardware watchdog comparison
+
+For an offline comparison, run the following after the normal kernel
+build. Reuse completed inputs if present. The [check](../../tests/idle.sh)
+runs on a Linux workstation using fdtget. It never requests a power
+transition, opens a watchdog or communicates with a phone.
+
+```sh
+make board-kernel
+make downstream-history
+make board-idle
+```
+
+All four merged downstream DTBs and the headless DTB describe eight
+CPUs with PSCI 1.0 via SMC. The check follows numeric phandles from
+each CPU to its corresponding idle state through the upstream power
+domains. In the downstream trees it checks the CPU membership of each
+low-power group. Numeric phandles are only meaningful within one file.
+The [upstream states](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L339-L373)
+and [downstream parameters](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/vendor/qcom/kona-pm.dtsi#L1-L99)
+give the following values. All three timings are in microseconds.
+
+| Scope | Linux entry / exit / minimum residency | Downstream entry / exit / minimum residency | Linux PSCI parameter |
+| --- | --- | --- | --- |
+| CPUs 0–3, rail collapse | 360 / 531 / 3934 | 360 / 531 / 3934 | `0x40000004` |
+| CPUs 4–7, rail collapse | 702 / 1061 / 4488 | 702 / 1061 / 4488 | `0x40000004` |
+| Shared cluster, LLCC off | 3264 / 6562 / 9987 | 3263 / 6562 / 9987 | `0x4100c244` |
+
+The [LineageOS code](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/cpuidle/lpm-levels.c#L1342-L1411)
+combines the CPU state with a reset bit and conditionally with an affinity
+level and cluster state. For the synchronized, non-default cluster case
+shown here, `(0xc24 << 4) + 4 + (1 << 30) + (1 << 24)` gives
+`0x4100c244`. Without the cluster contribution the two CPU groups use
+`(1 << 30) + 4`. The near match in metadata cannot explain a reported
+stall, establish how the shipped firmware configures the platform or
+predict wake-up reliability. These values describe policy. Measuring latency requires hardware.
+
+### Idle policy also depends on userspace
+
+The [LineageOS boot configuration](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/BoardConfigCommon.mk#L59-L74)
+includes `lpm_levels.sleep_disabled=1` and `console=null`. Its Qualcomm
+[low-power driver](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/cpuidle/lpm-levels.c#L670-L690)
+checks this setting for non-isolated CPUs when
+[choosing a state](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/cpuidle/lpm-levels.c#L712-L737).
+The device build [includes](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/common.mk#L43-L76) a
+[post-boot service](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/init/init.qcom.rc#L608-L629).
+The [Kona branch](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/init/init.qcom.post_boot.sh#L5523-L5530)
+of its script [tries to clear that setting](https://github.com/LineageOS/android_device_samsung_sm8250-common/blob/54e65dd2285e7135e9f26782f902eb7d27dd992a/init/init.qcom.post_boot.sh#L5681-L5689).
+The sources document intent only. They cannot establish which states
+the test phone actually entered under the original Samsung OS.
+
+A Debian root with a downstream kernel would need an explicit review of
+these early and late policy changes. The [upstream driver](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/cpuidle/cpuidle-psci.c)
+uses a different interface. Do not pass Android's command line or run
+its tuning script in the server. In particular, losing early console
+output would undermine the first bring-up test.
+
+### A watchdog driver can change hardware during probe
+
+The [Linux node](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L6112-L6117)
+and [Qualcomm downstream node](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/vendor/qcom/kona.dtsi#L676-L686)
+share a 4 KiB window at `0x17c10000`. Linux lists SPI 0, rising edge.
+Both downstream sources list SPIs 0 and 1, high level, with
+`qcom,bark-time=11000` and `qcom,pet-time=9360`.
+See the [interrupt flags](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/include/dt-bindings/interrupt-controller/irq.h#L10-L18).
+Do not port interrupt or timing properties between these drivers.
+
+The board build includes `QCOM_WDT` via the
+[compatible fallback](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/qcom-wdt.c#L330-L337).
+When the bootloader leaves the timer running, [driver probe](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/qcom-wdt.c#L276-L300)
+can reprogram it before any init script runs. The build selects
+`WATCHDOG_HANDLE_BOOT_ENABLED=y` and `WATCHDOG_OPEN_TIMEOUT=0`.
+In this [core configuration](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/Kconfig#L50-L69),
+the deadline for opening the inherited watchdog is unbounded by default.
+A [worker](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/watchdog/watchdog_dev.c#L65-L98)
+can feed a running timer before a userspace owner takes over.
+A stopped application may therefore leave a responsive kernel and a
+ticking watchdog. Keep hardware reset policy separate from the
+[service supervisor](../lab.md#recover-a-stalled-agent-and-bound-repeated-failures).
+
+Before any hardware trial check firmware handoff, reset causes, thermal
+and charging protection across reset and a way out of a reboot loop.
+Record repeated command completions and progress across active and idle
+periods. Never use a successful ping as the sole health signal.
+
 ## What to reuse from the 5G port
 
 [sitsirK/r8q-arch][prereqs] specifies **SM-G781x**. Its [installation][arch-install] replaces BOOT with Mu-Silicium, uses `cache` as the EFI system partition and erases `userdata`. Even the SD installer assumes custom UEFI. [Upstream Mu][mu-status] marks r8q inactive and Linux boot unsupported. The [fork][mu-fork] enables DT embedding. Its [binary dependencies][mu-binaries] need separate provenance and redistribution review.

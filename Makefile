@@ -56,6 +56,12 @@ board-schemas: board-audit
 	tools/fetch schemas
 	tools/builder --schemas python3 tools/board_schemas.py
 
+.PHONY: board-idle
+board-idle: board-audit
+	tools/builder bash -ec 'for ref in /work/{reference,aucb}/candidate-{03,06}.dtb; do \
+		/repo/tests/idle.sh /work/board-kernel/sm8250-samsung-r8q-headless.dtb "$$ref"; \
+	done; /repo/tests/idle-negative.sh'
+
 .PHONY: vm-bindings
 vm-bindings: board-audit initramfs
 	tools/builder tools/test-bindings
