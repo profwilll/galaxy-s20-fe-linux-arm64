@@ -27,7 +27,7 @@ finish() {
 }
 trap finish EXIT
 "$bb" mount -t proc proc /proc
-"$bb" grep -qw r8q.bootstrap /proc/cmdline
+"$bb" grep -Eq '(^|[[:space:]])r8q[.]bootstrap([[:space:]]|$)' /proc/cmdline
 "$bb" mount -t sysfs sysfs /sys
 "$bb" grep -q linux,dummy-virt /sys/firmware/devicetree/base/compatible
 "$bb" umount /sys

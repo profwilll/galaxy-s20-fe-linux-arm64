@@ -2,9 +2,10 @@
 # Invoked only by /r8q/seed in a disposable ARM64 VM.
 set -eu
 [ -f /mnt/r8q-lab-profile ] && [ -e /r8q/base.packages ] || exit 1
-grep -qw r8q.seed /proc/cmdline
+grep -Eq '(^|[[:space:]])r8q[.]seed([[:space:]]|$)' /proc/cmdline
 grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
 [ "$(dpkg --print-architecture)" = arm64 ]
+echo R8Q_PROFILE_START
 cp -a /mnt/overlay/. /
 groupadd r8q-shell
 useradd --create-home --shell /bin/bash --gid r8q-shell --groups systemd-journal operator
@@ -19,6 +20,7 @@ for setting in 'permitrootlogin no' 'authenticationmethods publickey' \
                'allowusers operator' 'permitemptypasswords no' 'allowagentforwarding no'; do
     printf '%s\n' "$effective" | grep -Fxq "$setting"
 done
+echo R8Q_PROFILE_SSH
 install -d -m 2755 -g systemd-journal /var/log/journal
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 echo '/dev/vda / ext4 defaults,noatime 0 1' >/etc/fstab
@@ -30,5 +32,9 @@ systemctl --root=/ mask systemd-timesyncd.service apt-daily.timer apt-daily-upgr
     systemd-networkd-wait-online.service
 for unit in ssh.service tailscaled.service systemd-networkd.service r8q-health.timer \
             r8q-job@canary.service r8q-lab-end.path; do
-    [ "$(systemctl --root=/ is-enabled "$unit")" = enabled ]
+    if [ "$(systemctl --root=/ is-enabled "$unit")" != enabled ]; then
+        echo "Service not enabled: $unit" >&2
+        exit 1
+    fi
 done
+echo R8Q_PROFILE_SERVICES

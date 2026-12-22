@@ -24,7 +24,7 @@ finish() {
 trap finish EXIT
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-grep -qw r8q.seed /proc/cmdline
+grep -Eq '(^|[[:space:]])r8q[.]seed([[:space:]]|$)' /proc/cmdline
 "$bb" grep -q linux,dummy-virt /sys/firmware/devicetree/base/compatible
 [ -f /r8q/base.packages ]
 for _ in 1 2 3 4 5; do [ ! -b /dev/vdb ] || break; sleep 1; done

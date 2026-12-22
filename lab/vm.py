@@ -19,9 +19,12 @@ BASE = WORK / "debian-arm64.ext4"
 def disk(path, name, *, readonly=False):
     if not path.is_file() or path.is_symlink() or path.parent.resolve() != WORK:
         raise ValueError(f"Expected a local regular disk file under /work: {path}")
+    # QEMU virt can enumerate MMIO disks in reverse command-line order.
+    # Give the Debian root and read-only seed distinct PCI slots.
+    slot = {"rootdisk": "0x3", "seed": "0x4"}[name]
     ro = ",readonly=on" if readonly else ""
     return ["-drive", f"file={path},if=none,id={name},format=raw{ro}",
-            "-device", f"virtio-blk-device,drive={name}"]
+            "-device", f"virtio-blk-pci,drive={name},addr={slot}"]
 
 
 def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=None, kernel=None):
