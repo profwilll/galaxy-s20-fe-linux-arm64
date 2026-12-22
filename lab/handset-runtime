@@ -1,0 +1,70 @@
+#!/system/bin/sh
+# shellcheck shell=sh
+# Run with a scrubbed environment and a fresh, private working directory.
+set -eu
+umask 077
+base=$PWD
+case "$base" in /data/local/tmp/r8q-runtime.????????/runtime) ;; *) exit 1 ;; esac
+[ "$HOME" = "$base/home" ] && [ "$TMPDIR" = "$base/tmp" ] || exit 1
+mkdir home tmp home/.codex work
+cd work
+run_guest() {
+    bin=$1
+    shift
+    "$base/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$base/lib" "$base/bin/$bin" "$@"
+}
+if [ -f "$base/bin/vercel" ]; then
+    for tool in vercel supabase; do
+        echo "STEP=$tool"
+        run_guest "$tool" --version 2>&1
+    done
+    # --version additionally tries to re-exec the ELF interpreter on Android.
+    echo STEP=copilot
+    run_guest copilot -v 2>&1
+    echo R8Q_RUNTIME_OK
+    exit 0
+fi
+echo STEP=node
+run_guest node --version
+run_guest node -e '
+    const fs = require("fs");
+    if (process.arch !== "arm64" || process.platform !== "linux") process.exit(1);
+    let result = 0;
+    for (let i = 1; i <= 10000; i++) result += i * i;
+    fs.writeFileSync("value.json", JSON.stringify({result}));
+'
+echo STEP=python
+run_guest python3.13 -BS --version
+run_guest python3.13 -BS -c '
+import json, sqlite3
+with open("value.json", "r", encoding="utf-8") as source:
+    result = json.load(source)["result"]
+assert result == 333383335000
+db = sqlite3.connect("lab.db")
+db.execute("CREATE TABLE runs (result INTEGER NOT NULL)")
+db.execute("INSERT INTO runs VALUES (?)", (result,))
+db.commit()
+db.close()
+db = sqlite3.connect("lab.db")
+assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+assert db.execute("SELECT * FROM runs").fetchone() == (result,)
+db.close()
+print("SQLITE_OK", sqlite3.sqlite_version)
+'
+echo STEP=git
+run_guest git --version
+run_guest git init --template= -q
+run_guest git add value.json
+run_guest git -c user.name=lab -c user.email=lab@example.invalid -c maintenance.auto=false \
+    -c gc.auto=0 commit -q --no-gpg-sign -m test
+[ "$(run_guest git show HEAD:value.json)" = '{"result":333383335000}' ]
+echo WORKLOAD_OK
+echo STEP=gh
+run_guest gh --version
+echo STEP=ai-memory
+run_guest ai-memory --version
+echo STEP=codex
+"$base/bin/codex" --version
+echo STEP=tailscale
+"$base/bin/tailscale" version
+echo R8Q_RUNTIME_OK

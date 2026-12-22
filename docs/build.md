@@ -99,3 +99,53 @@ shell or real root filesystem. Automatic poweroff is for QEMU only. The
 kernel and BusyBox are GPL-licensed. Keep this generated archive local.
 
 See the [QEMU crash and recovery test](diagnostics.md) for the separate pstore experiment.
+
+## Optional direct local Wi-Fi check
+
+On Linux the ADB phone and the workstation's active `wl*` interface must be
+on one private IPv4 subnet. Keep the USB cable attached. Run
+
+```sh
+python3 tools/wifi_test.py
+```
+
+The tool selects only the local workstation's address, refuses ambiguous
+matches, verifies the Android route via `wlan0`, binds its local source
+address and sends ten ICMP echoes. The result contains counters and latency.
+It starts no listener and needs no incoming firewall change. Client isolation
+or an ICMP policy may prevent a reply even if Wi-Fi is working.
+
+## Optional unprivileged runtime check
+
+```sh
+make runtime-test
+```
+
+Requires the builder, Node 22 and npm 10 on the host, a matching stock
+handset with at least 2 GiB free under `/data`, and permission to run local
+code via ADB. A local archive of about 553 MiB is staged temporarily under
+`/data/local/tmp`. Both the transfer and the extracted files occupy space
+until cleanup. No package is installed on Android.
+
+The [bundle builder](../tools/pack-runtime) selects the ARM64 glibc loader,
+libraries and executables from the lab dependencies. The [test](../lab/handset-runtime)
+runs as the ADB shell user with a clean environment and a disposable home.
+Node writes the sum of squares from 1 to 10,000. Python verifies the JSON,
+writes and reopens a SQLite database, then checks its integrity. Git commits
+and reads the file in a new repository. The remaining tools run version
+queries only. The uploader verifies SHA-256 on the phone and cleans up its
+own temporary directory on exit. A physical disconnect may require inspection
+of the printed directory after reconnecting. Keep USB connected.
+
+This tests selected ARM64 programs under Android's existing Linux kernel.
+A working glibc loader here does not establish systemd, privileged access,
+a system root, network services or sandbox support. Do not provide account
+credentials to this test.
+
+For version queries of the additional provider clients use `make provider-test`.
+This separate bundle (about 487 MiB) contains Vercel, Supabase and Copilot.
+It uses the same temporary-directory and digest checks. It requests no login,
+deployment, remote database access or model response. Run the two profiles
+sequentially. With the explicit loader under Android, Copilot's long version
+option also tries to execute that loader with a Copilot-specific flag. Its
+short `-v` option reports the client version without that extra invocation.

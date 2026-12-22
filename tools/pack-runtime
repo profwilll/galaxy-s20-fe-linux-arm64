@@ -1,0 +1,48 @@
+#!/bin/bash
+# Build a small, disposable Linux ABI test from the verified ARM64 package set.
+set -euo pipefail
+umask 077
+mode=${1:-dev}
+[[ $mode == dev || $mode == providers ]]
+dir=$(mktemp -d /work/mobile.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+cd "$dir"
+python3 /repo/tools/verify-debian.py /sources/debian-arm64.tar
+(cd /sources && sha256sum -c /repo/lab/SHA256SUMS)
+tar -xf /sources/debian-arm64.tar --wildcards './var/cache/apt/archives/*_arm64.deb'
+for package in libc6 libexpat1 libgcc-s1 libpcre2-8-0 libpython3.13-minimal libpython3.13-stdlib \
+    libsqlite3-0 libssl3t64 libstdc++6 zlib1g python3.13-minimal git gh; do
+    dpkg-deb -x var/cache/apt/archives/"${package}"_*_arm64.deb stage
+done
+mkdir -p runtime/bin runtime/lib
+for lib in ld-linux-aarch64.so.1 libc.so.6 libdl.so.2 libm.so.6 libpthread.so.0 \
+           libz.so.1 libpcre2-8.so.0 libgcc_s.so.1 libstdc++.so.6 libexpat.so.1 \
+           libsqlite3.so.0 libcrypto.so.3 libssl.so.3; do
+    cp -L "stage/usr/lib/aarch64-linux-gnu/$lib" runtime/lib/
+done
+if [[ $mode == providers ]]; then
+    cp /work/clients/node_modules/@github/copilot-linux-arm64/copilot runtime/bin/
+    cp /work/clients/node_modules/@vercel/vc-native-linux-arm64/bin/vercel runtime/bin/
+    tar -xzf /sources/supabase_3.1.0_linux_arm64.tar.gz -C runtime/bin supabase
+else
+    cp stage/usr/bin/{git,gh,python3.13} runtime/bin/
+    rsync -a --no-links --exclude=_sysconfigdata__aarch64-linux-gnu.py --exclude=sitecustomize.py stage/usr/lib/python3.13 runtime/lib/
+    tar -xJf /sources/node-v22.23.3-linux-arm64.tar.xz --strip-components=1 -C runtime \
+        node-v22.23.3-linux-arm64/bin/node
+    tar -xzf /sources/tailscale_1.104.5_arm64.tgz --strip-components=1 -C runtime/bin \
+        tailscale_1.104.5_arm64/tailscale
+    tar -xzf /sources/ai-memory-linux-aarch64.tar.gz -C runtime/bin ./ai-memory
+    cp /work/clients/node_modules/@openai/codex-linux-arm64/vendor/*/bin/codex runtime/bin/
+    # The system dynamic linker and libraries come from the same pinned Debian snapshot.
+    qemu-aarch64 runtime/lib/ld-linux-aarch64.so.1 --library-path "$PWD/runtime/lib" \
+        "$PWD/runtime/bin/git" --version
+    PYTHONHOME=$PWD/runtime qemu-aarch64 runtime/lib/ld-linux-aarch64.so.1 \
+        --library-path "$PWD/runtime/lib" "$PWD/runtime/bin/python3.13" -BS \
+        -c 'import json, sqlite3; print(sqlite3.sqlite_version)'
+fi
+chmod 700 runtime/bin/* runtime/lib/ld-linux-aarch64.so.1
+for app in runtime/bin/*; do file -b "$app" | grep -q 'ARM aarch64'; done
+if find runtime ! -type f ! -type d -print -quit | grep -q .; then exit 1; fi
+tar --format=ustar --sort=name --owner=0 --group=0 --mtime=@1797724800 -cf runtime.tar runtime
+/repo/tests/runtime.sh runtime.tar "$mode"
+mv -T runtime.tar "/work/runtime-$mode.tar"

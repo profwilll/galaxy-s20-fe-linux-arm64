@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := test
 .NOTPARALLEL:
-.PHONY: pstore test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
+.PHONY: pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/pstore-init tools/pstore'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore'
 
 health:
 	tools/builder tools/health
@@ -53,3 +53,8 @@ vm: health
 vm-clients: health clients
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --clients --minutes "$(MINUTES)"
+
+runtime-test provider-test: clients
+	tools/bootstrap
+	tools/fetch server
+	python3 tools/handset_runtime.py $(if $(filter provider-test,$@),--providers)
