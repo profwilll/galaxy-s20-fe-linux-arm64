@@ -39,6 +39,10 @@ def read_cells(path):
 def compare(args):
     image = bounded(args.boot, args.boot_kib, boot.MAX_IMAGE)
     overlays = bounded(args.dtbo, args.dtbo_kib, dt.MAX_IMAGE)
+    return compare_images(args, image, overlays)
+
+
+def compare_images(args, image, overlays):
     header = boot.inspect(image, args.dtb_index, args.boot_kib)
     table = dt.inspect(overlays, args.dtbo_index)
     board = table["selected"]["board_id_cells"]

@@ -45,7 +45,7 @@ ficam fora do escopo.
 ## Como reproduzir
 
 Use Linux com Docker já autorizado, Bash, Make, compilador C, Python 3.11+,
-Git, curl, xz, GnuPG, gpgv e dirmngr. Estime 15 GiB livres para o laboratório
+Git, curl, xz, liblz4.so.1, GnuPG, gpgv e dirmngr. Estime 15 GiB livres para o laboratório
 básico e 25 GiB incluindo os ensaios opcionais. Execute os alvos em
 sequência no notebook.
 

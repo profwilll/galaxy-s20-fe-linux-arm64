@@ -9,6 +9,7 @@ import unittest
 
 import boot
 import dtbo
+import test_stock_ap as ap
 
 TOOL = Path(__file__).resolve().parents[1] / "tools/stock_map.py"
 WORK = Path("/work")
@@ -58,6 +59,30 @@ class StockComparison(unittest.TestCase):
             self.assertEqual(report["overlay"]["selected"]["board_id_cells"], [8, 6])
             self.assertEqual(report["merged_sha256"], reference["reference"]["06"]["sha256"])
             self.assertEqual(report["differences"], reference["differences"]["06"])
+
+    def test_standard_lz4_members_match_without_writing_firmware_files(self):
+        base = boot.image(custom=(REF / "kona-v2.1.dtb").read_bytes())
+        reference = json.loads((WORK / "memory-map.json").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, sha = ap.package(root, ap.images(base, self.overlays()))
+            original = path.read_bytes()
+            cmd = [sys.executable, TOOL.with_name("stock_ap.py"), path, TARGET,
+                   "--build", ap.BUILD, "--sha256", sha, "--dtb-index", "0", "--dtbo-index", "3",
+                   "--boot-kib", "65536", "--dtbo-kib", "10240"]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=360)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("private", result.stdout + result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["merged_sha256"], reference["reference"]["06"]["sha256"])
+            self.assertEqual(report["differences"], reference["differences"]["06"])
+            self.assertFalse(report["flash_authorized"])
+            self.assertFalse(report["ap"]["full_kit_validated"])
+            self.assertFalse(report["signature_verified"])
+            self.assertTrue(report["ap"]["expected_sha256_matched"])
+            self.assertTrue(report["ap"]["md5_matches"])
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(root.iterdir()), [path])
 
     def test_wrong_indices_capacity_soc_and_plain_tree_fail(self):
         data = boot.image(custom=(REF / "kona-v2.1.dtb").read_bytes())

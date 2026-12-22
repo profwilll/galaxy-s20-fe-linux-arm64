@@ -28,7 +28,8 @@ are distributed here.
 ## Reproduce the lab
 
 Use an ordinary Linux account with a working Docker Engine, Python 3.11+,
-GNU Make, a C compiler, Git, Bash, curl, xz, GnuPG, gpgv and dirmngr. Read the [build notes](docs/build.md)
+GNU Make, a C compiler, liblz4.so.1, Git, Bash, curl, xz, GnuPG, gpgv and
+dirmngr. Read the [build notes](docs/build.md)
 and allow about 15 GiB free for the core lab. Budget 25 GiB for all optional
 targets, including the build caches and extra virtual disks. These are
 estimates. The following commands require no phone.

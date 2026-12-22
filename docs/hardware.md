@@ -190,6 +190,45 @@ images remain unchanged. The tests have yet to cover any Samsung package.
 Neither the tool nor libfdt reproduces the bootloader's runtime fixups.
 Retain the [recovery hold](recovery.md) regardless of the result.
 
+### Read the two inputs directly from an AP archive
+
+For a privately held, unmodified Samsung AP archive, the [AP reader](../tools/stock_ap.py)
+can reuse the same comparison without making persistent copies of the
+partition images. First inventory the **whole kit** with the
+[stock inspector](recovery.md#additional-offline-checks). Review every warning.
+Confirm the AP build, the full archive SHA-256 from the private inventory,
+the two capacities and the boot indices for **that exact release**. A package
+from a newer revision does not describe the current bootloader selection.
+
+Keep the AP file in the private `.local/sources/` folder while testing. The
+example assumes the original filename begins with `AP_G780GXXS3CVJ1_`.
+Set `AP_NAME` to that basename and `AP_SHA256` to the expected 64 lowercase
+hex digits before running. Run in a trusted checkout with the pinned builder.
+
+```sh
+(
+    set -eu
+    umask 077
+    mkdir -p .local/device
+    tools/builder python3 tools/stock_ap.py "/sources/${AP_NAME:?}" \
+        /work/kernel/sm8250-samsung-r8q-headless.dtb \
+        --build G780GXXS3CVJ1 --sha256 "${AP_SHA256:?}" \
+        --dtb-index 0 --dtbo-index 3 --boot-kib 65536 --dtbo-kib 10240 \
+        >.local/device/ap-ranges.json
+)
+```
+
+The reader hashes and checks tar headers on the same open file. Only root
+members `boot.img` and `dtbo.img` are decoded, each either plain or with a
+`.lz4` suffix. The pinned [liblz4 frame API](https://github.com/lz4/lz4/blob/v1.10.0/lib/lz4frame.h)
+must consume exactly one [standard frame](https://github.com/lz4/lz4/blob/v1.10.0/doc/lz4_Frame_format.md)
+within the declared partition capacity. Legacy, skippable, concatenated and
+trailing frames fail this check. A temporary directory on the builder's
+tmpfs holds only the selected trees and merged result. Stop on any error.
+The AP digest detects changes relative to a recorded file. The reader
+cannot verify origin, Samsung signatures, storage layout, rollback policy
+or the remaining kit. No partition image is written or sent to a device.
+
 ### Resolve WLAN identity before selecting board data
 
 The optional `observations.wlan_pci_id` field in [the probe](../tools/phone.py)

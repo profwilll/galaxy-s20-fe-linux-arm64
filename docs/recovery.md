@@ -157,6 +157,11 @@ anti-rollback acceptance, decompression, image validity or recoverability.
 A matching MD5 footer is only a corruption check. Neither exit status grants
 write authorization.
 
+If a matching release is available, use the
+[optional AP comparison](hardware.md#read-the-two-inputs-directly-from-an-ap-archive)
+to review the selected DT and RAM reservations in an offline container.
+The comparison has no effect on the restore decision or the blocks above.
+
 ## Choose the appropriate recovery path
 
 Every firmware update or write, unlock, wipe, partition change and relock

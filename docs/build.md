@@ -1,7 +1,9 @@
 # Build the ARM64 lab
 
 The reference host is x86-64 Linux. Use Bash, GNU Make, Git, Python 3.11+,
-curl, xz, tar, gzip, a C compiler and Docker Engine. ADB is optional.
+curl, xz, tar, gzip, liblz4.so.1, a C compiler and Docker Engine. ADB is optional.
+On Debian and Ubuntu the LZ4 shared library is in `liblz4-1`. The pinned
+builder also includes it for the synthetic AP inspection tests.
 Run the commands as an ordinary user with an existing, authorized Docker
 installation. Do not add users to a privileged group just to run a build.
 Budget several GiB of free space and allow time for cross-compilation.

@@ -101,6 +101,18 @@ identity, ext4 journal and filesystem checks. Filesystem metadata and
 per-instance secrets vary. These tests do not establish bitwise identity
 of virtual disks or equivalence on other build hosts.
 
+### Synthetic AP and device-tree selection
+
+The [direct AP comparison](hardware.md#read-the-two-inputs-directly-from-an-ap-archive)
+used a disposable tar with an MD5 footer, Android v2 test header, a public
+Kona 2.1 DTB and four deliberately ordered overlays inside standard LZ4
+frames. Selecting DTB 0 and DTBO 3 gave the same merged SHA-256 and reserved
+RAM differences as merging the public r06 reference directly. This check took
+103 seconds under a half-CPU limit. The input archive remained byte-identical.
+No extra file appeared beside it. The tests also reject mismatched digests,
+variant names, truncation, oversized members and concatenated frames. Real
+Samsung archive layout and bootloader fixups remain unverified.
+
 ## Diskless Linux 6.18.70 under QEMU
 
 The cross-compiled Image booted on QEMU virt. The virtual serial console

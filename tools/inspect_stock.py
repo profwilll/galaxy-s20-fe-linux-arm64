@@ -42,7 +42,7 @@ def digest(stream):
                  "md5_matches": md5.hexdigest() == match[1].decode().lower()}
 
 
-def entries(stream, end):
+def entries(stream, end, *, with_offsets=False):
     """Read plain tar headers only. Reject extensions, links and hidden trailing records."""
     stream.seek(0)
     members = {}
@@ -66,6 +66,8 @@ def entries(stream, end):
         if normalized in members:
             raise ValueError("ambiguous member names")
         members[normalized] = {"name": name, "stored_bytes": item.size}
+        if with_offsets:
+            members[normalized]["offset"] = stream.tell()
         padded = (item.size + BLOCK - 1) // BLOCK * BLOCK
         if stream.tell() + padded > end - 2 * BLOCK:
             raise ValueError("invalid member size")
