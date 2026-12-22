@@ -45,6 +45,38 @@ class SoakReport(unittest.TestCase):
             self.assertEqual(result["cold"]["min_available_kib"], 196)
             self.assertEqual(result["cold"].get("agent_advance"), 1 if clients else None)
 
+    def test_hourly_deltas_count_each_interval_once_and_preserve_a_partial_hour(self):
+        prefix = sample(telemetry=True, timed=True).split("Supervised agent completions 4")[0]
+        lines = []
+        for minute in range(1, 63):
+            # The final two minutes contain no new task. Their last result is carried forward.
+            completed = 3 + min(minute, 60) // 5
+            lines += [f"Supervised agent completions {completed}",
+                      "Agent cgroup " + json.dumps(dict(peak_kib=8000, peak_tasks=11, cpu_us=5000+minute,
+                                                       throttled_us=200+minute, high_events=0, max_events=0)),
+                      "Observation " + json.dumps(dict(samples=minute+3, age_s=minute, max_gap_s=61,
+                                                      ram_us=minute*1000, agent_ms=completed*3000)),
+                      f"Job checkpoint {3+2*minute}, free estimate {500-minute} KiB"]
+        log = prefix + "\n".join(lines + ["Observed 62 intervals over 3721.5s", soak.DONE])
+        result = soak.report(log, hourly=True)
+        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn("hourly", soak.report(log))
+        first, last = result["hourly"]
+        self.assertEqual((first["minutes"], last["minutes"]), (60, 2))
+        self.assertEqual((first["end_minute"], last["end_minute"]), (60, 62))
+        self.assertEqual(first["agent_ms"], {"count": 12, "p50": 27000, "p95": 45000, "max": 45000})
+        self.assertIsNone(last["agent_ms"])
+        self.assertEqual(first["ram_us"]["p95"], 57000)
+        self.assertEqual(last["ram_us"]["count"], 2)
+        self.assertEqual(first["min_available_kib"], 440)
+        self.assertEqual(last["max_age_s"], 62)
+        for field in ("agent_advance", "canary_advance", "timer_advance", "agent_delta_cpu_us",
+                      "agent_delta_throttled_us"):
+            self.assertEqual(first[field] + last[field], result["cold"][field])
+        for bad in (log[:-12], sample(), sample(telemetry=True), sample(clients=False, timed=True)):
+            with self.assertRaises(ValueError):
+                soak.report(bad, hourly=True)
+
     def test_cgroup_summary_requires_every_observation(self):
         log = sample(telemetry=True)
         data = soak.report(log)

@@ -188,6 +188,17 @@ the tool interaction and the durable checkpoint. It excludes the delay
 between tasks. The unit of time is the VM's monotonic clock. Earlier logs
 without these observations remain readable and omit the new measurements.
 
+For a longer run, add `--hourly` to the summary command. It requires
+complete client output with cgroup measurements and timing. Each row
+groups up to 60 consecutive observation intervals. `minutes` and
+`end_minute` are nominal counts since the cold baseline. Use
+`cold.duration_s` for the measured duration. The first row covers the
+samples after the baseline through minute 60. Later rows start with
+the next interval, including a final partial hour when necessary.
+Each newly recorded task contributes once. A row with no completions
+has `agent_ms` set to `null`. A partial log is rejected while a test
+is in progress.
+
 ## Recover a stalled agent and bound repeated failures
 
 After `make rootfs` and `make board-kernel`, run `make vm-watchdog`.

@@ -5,6 +5,10 @@
 test:
 	python3 -m unittest discover -s tests -v
 
+.PHONY: test-builder
+test-builder:
+	tools/builder python3 -m unittest discover -s tests -v
+
 builder:
 	docker build --tag r8q-lab:trixie buildenv
 

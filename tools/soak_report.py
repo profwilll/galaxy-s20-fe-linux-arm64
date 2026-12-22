@@ -58,7 +58,31 @@ def timer_report(observations, agents):
     return result
 
 
-def report(text, *, require_board=False):
+def hourly_report(observations, agents, jobs, memory, usage):
+    # Index 2 is the baseline after the cold boot. A block ending at minute
+    # 60 counts intervals (0, 60], so adjacent blocks never share a sample.
+    rows = []
+    for start in range(2, len(jobs) - 1, 60):
+        end = min(start + 60, len(jobs) - 1)
+        current = observations[start + 1:end + 1]
+        times = [observations[i]["agent_ms"] for i in range(start + 1, end + 1)
+                 if agents[i] > agents[i - 1]]
+        rows.append({
+            "minutes": end - start, "end_minute": end - 2,
+            "canary_advance": jobs[end] - jobs[start],
+            "agent_advance": agents[end] - agents[start],
+            "timer_advance": observations[end]["samples"] - observations[start]["samples"],
+            "min_available_kib": min(memory[start + 1:end + 1]),
+            "max_age_s": max(obs["age_s"] for obs in current),
+            "agent_delta_cpu_us": usage[end]["cpu_us"] - usage[start]["cpu_us"],
+            "agent_delta_throttled_us": usage[end]["throttled_us"] - usage[start]["throttled_us"],
+            "ram_us": distribution(obs["ram_us"] for obs in current),
+            "agent_ms": distribution(times) if times else None,
+        })
+    return rows
+
+
+def report(text, *, require_board=False, hourly=False):
     lines = text.splitlines()
     require(lines and lines[-1] == DONE and lines.count(DONE) == lines.count("R8Q_SEED_OK") == 1)
     clients = "R8Q_CODEX_TOOL_OK" in lines
@@ -140,18 +164,24 @@ def report(text, *, require_board=False):
         cold.update(timer_report(observations, agents))
         # Allow for the position of the first and last observations between samples.
         require((cold["timer_advance"] + 1) * 100 >= minutes * 60)
+    if hourly:
+        require(observations and clients and metrics)
+        result["hourly"] = hourly_report(observations, agents, jobs, memory, usage)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--hourly", action="store_true",
+                        help="group full client telemetry by nominal hours since cold startup")
     parser.add_argument("--require-board", action="store_true",
                         help="require three matching board releases and full telemetry")
     args = parser.parse_args()
     try:
         require(not args.log.is_symlink() and args.log.is_file() and args.log.stat().st_size <= 8 << 20)
-        result = report(args.log.read_text(errors="replace"), require_board=args.require_board)
+        result = report(args.log.read_text(errors="replace"), require_board=args.require_board,
+                        hourly=args.hourly)
     except (OSError, ValueError, RecursionError):
         print("No summary. Check for missing, partial or inconsistent test output.", file=sys.stderr)
         return 2

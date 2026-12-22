@@ -12,8 +12,10 @@ welcome. English and Portuguese reports are both useful.
   commit, commands and observed result. Include an independent recovery plan
   for changes affecting boot, power or storage.
 - Run `make test`, `make lint` and the relevant lab targets before submitting.
-  Use behavioral tests through executable interfaces. Never require physical
-  devices or production accounts in CI.
+  After `make builder`, `make test-builder` runs the full unit suite with
+  the pinned device-tree tools. A host without those tools can skip
+  individual tests. Use behavioral tests through executable interfaces.
+  Never require physical devices or production accounts in CI.
 - Preserve upstream attribution, SPDX notices and patch provenance. New work
   follows [LICENSE](LICENSE) unless a file specifies its own terms. DTS changes
   in this project follow GPL-2.0-only. Do not submit proprietary blobs or
