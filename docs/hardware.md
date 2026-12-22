@@ -1,0 +1,70 @@
+# SM-G780G/DS hardware record
+
+Observed on one owner-identified SM-G780G/DS on 2026-12-22. Android exposes
+`SM-G780G` without a retail suffix. Two slots and dual standby are consistent
+with that label. Confirm it physically before any boot experiment.
+
+## Repeat the read-only probe
+
+Use a recent Android SDK Platform Tools release, a local ADB server and one
+authorized USB handset. Keep local reports private.
+
+```sh
+umask 077
+mkdir -p .local/device
+python3 tools/phone.py probe > .local/device/report.json
+```
+
+The tool pins an ADB transport, queries selected properties, reads block names
+and sizes, filters Wi-Fi status on-device and reports selected kernel options.
+Exit 0 indicates a candidate, 1 a transport failure and 2 conflicting or missing
+identity data. Check `model_mismatches` and all null fields. Absent read access
+does not imply absent hardware. This command never changes device settings.
+An identity match cannot authorize a write.
+
+| Subsystem | Stock Android reading |
+| --- | --- |
+| Board | SM-G780G across product, vendor and boot properties, `r8qxx`, `r8q`, `kona`, SM8250, SoC ID 356 revision 2.1 |
+| Selection | `ro.boot.revision=6`, DTB index 0, DTBO index 3. The DT board ID could not be read as shell. Overlay index and board revision are different quantities. |
+| CPU | AArch64, CPUs 0–7. Frequency policies 0, 4 and 7 report maxima 1804800, 2419200 and 2841600 kHz. |
+| Memory | 7,806,028 KiB visible RAM and 4,194,300 KiB swap |
+| OS | Android 12 API 31, patch 2022-10-01, Linux 4.19.113-24784831, enforcing SELinux, ZTO, PDA and bootloader G780GXXS3CVJ1 |
+| Protection | Bootloader locked, verified boot green, verity enforcing, OEM unlock allowed 0, reported warranty bit 0. KG/RMM properties unavailable. |
+| Network | Associated under stock Android. `cnss_pci` driver and QCA6390 firmware directory present. No SSID, addresses or firmware contents collected by the probe. |
+| Power | `max77705-charger` and `max77705-fuelgauge` sysfs entries, USB power. At one observation 30.0 °C battery temperature and 100% charge. |
+| Debug | Stock DT exposes a `ramoops@9FA00000` node. Shell cannot list pstore or read protected DT properties. No UART or retained crash log verified. |
+
+## Storage
+
+UFS controller `1d84000.ufshc`, file-based encryption, F2FS on `/data`.
+The kernel's `/proc/partitions` and the by-name links yielded these examples
+twice. They document **one** layout. Never use these paths as write targets.
+Reported sizes are KiB. The main LUN reports 249,835,520 KiB, consistent
+with the 256 GB class. Other LUNs were visible.
+
+| Name | Observed node | KiB |
+| --- | --- | ---: |
+| xbl | sdb1 | 4096 |
+| abl | sdd8 | 4096 |
+| dtbo | sda22 | 10240 |
+| boot | sda23 | 65536 |
+| recovery | sda24 | 80756 |
+| vbmeta_samsung | sda27 | 64 |
+| metadata | sda28 | 32768 |
+| super | sda29 | 10051584 |
+| cache | sda32 | 614400 |
+| userdata | sda36 | 237370348 |
+| vbmeta | sdd25 | 64 |
+
+`lpdump` showed system, vendor, product and odm inside dynamic partitions.
+Two logical metadata slots do not establish A/B boot support. The names
+`boot` and `recovery` were unsuffixed and no slot suffix was reported.
+Do not treat cache as an available ESP or userdata as an empty disk.
+
+## Implications
+
+Stock IKCONFIG shows UFS, F2FS, ext4, TUN, USB NCM, namespaces, seccomp and
+ramoops built in. DEVTMPFS, CGROUP_PIDS, USER_NS and VETH are disabled. Android
+also restricts `/dev/tun`. A Linux server would need its own init, permissions
+and resource controls even if a vendor kernel were retained. See the
+[kernel evidence](research/kernel.md) and [recovery gate](recovery.md).

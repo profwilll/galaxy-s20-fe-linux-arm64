@@ -1,0 +1,97 @@
+"""Exercise the command as a consumer with a fake USB/ADB boundary."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+USB = "private-serial device usb:1-2 product:r8qxx model:SM_G780G device:r8q transport_id:5"
+VALID = """ro.product.model=SM-G780G
+ro.product.vendor.model=SM-G780G
+ro.product.device=r8q
+ro.product.name=r8qxx
+ro.boot.em.model=SM-G780G
+ro.soc.model=SM8250
+ro.board.platform=kona
+ro.product.cpu.abilist=arm64-v8a,armeabi-v7a
+ro.multisim.simslotcount=2
+persist.radio.multisim.config=dsds
+ro.bootloader=G780GXXS3CVJ1
+ro.boot.flash.locked=1
+ro.boot.verifiedbootstate=green
+ro.boot.vbmeta.device_state=locked
+sys.oem_unlock_allowed=0
+ro.build.version.release=12
+ro.serialno=private-serial
+arch=aarch64
+mem_kib=7806028
+part=boot sda23
+size=sda23 65536
+part=userdata sda36
+size=sda36 237370348
+part=unknown INJECT
+logical=system
+wifi=associated
+"""
+
+class PhoneTest(unittest.TestCase):
+    def probe(self, facts=VALID, devices=USB):
+        with tempfile.TemporaryDirectory() as directory:
+            adb = Path(directory) / "adb"
+            adb.write_text("""#!/bin/sh
+case "$*" in
+'devices -l') printf 'List of devices attached\\n%s\\n' "$USB" ;;
+'-t 5 shell sh -s') cat >/dev/null; printf '%s' "$FACTS" ;;
+'-t 5 exec-out cat /proc/config.gz') exit 1 ;;
+*) exit 42 ;;
+esac
+""")
+            adb.chmod(0o700)
+            env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"],
+                       USB=devices, FACTS=facts)
+            cmd = [sys.executable, str(ROOT / "tools/phone.py"), "probe"]
+            out = subprocess.run(cmd, capture_output=True, env=env, text=True, timeout=10)
+            self.assertNotIn("private-serial", out.stdout + out.stderr)
+            return out
+
+    def test_exact_model_joins_blocks_without_publishing_unknown_fields(self):
+        result = self.probe()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("INJECT", result.stdout)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["partitions"]["boot"], {"block": "sda23", "kib": 65536})
+        self.assertTrue(data["target_candidate"])
+        self.assertFalse(data["flash_authorized"])
+        self.assertIsNone(data["stock_config"])
+
+    def test_inconsistent_vendor_variant_is_blocked_even_when_codename_matches(self):
+        out = self.probe(VALID.replace("vendor.model=SM-G780G", "vendor.model=SM-G781B"))
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("ro.product.vendor.model", json.loads(out.stdout)["model_mismatches"])
+
+    def test_similar_or_incomplete_identity_cannot_pass(self):
+        for bad in [VALID.replace("G780G", "G781B"), VALID.replace("G780G", "G780F"),
+                    VALID.replace("r8qxx", "r8qxxx"), VALID.replace("SM8250", "unknown"),
+                    VALID.replace("dsds", ""), VALID.replace("arm64-v8a", "")]:
+            with self.subTest(bad=bad):
+                out = self.probe(bad)
+                self.assertEqual(out.returncode, 2)
+                self.assertFalse(json.loads(out.stdout)["target_candidate"])
+
+    def test_no_or_ambiguous_or_unauthorized_usb_fails_closed(self):
+        for devices in ["", USB + "\n" + USB.replace("id:5", "id:6"),
+                        USB.replace(" device ", " unauthorized "),
+                        USB.replace(" usb:1-2", ""), USB.replace(" transport_id:5", "")]:
+            with self.subTest(devices=devices):
+                result = self.probe(devices=devices)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(result.stdout)
+
+    def test_mixed_firmware_is_not_a_target(self):
+        out = self.probe(VALID.replace("G780GXXS", "G781BXXS"))
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("ro.bootloader", json.loads(out.stdout)["model_mismatches"])
