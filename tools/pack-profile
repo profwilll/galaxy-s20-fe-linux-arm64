@@ -54,6 +54,7 @@ fi
 size=640M
 if [[ $mode == clients ]]; then
     size=2G
+    install -m 0755 /repo/lab/guest/agent-job "$root/etc/r8q/jobs/offline"
     install -Dm 0755 /repo/lab/guest/codex-offline "$root/usr/local/libexec/r8q-lab-codex"
     /repo/tests/clients.sh /work/clients
     install -d "$root/opt/clients/node_modules"

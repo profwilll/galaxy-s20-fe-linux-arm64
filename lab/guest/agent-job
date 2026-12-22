@@ -1,0 +1,43 @@
+#!/usr/bin/python3
+"""Exercise the offline CLI as a non-root, supervised job in the clients VM."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+def run_once(counter):
+    previous = int(counter.read_text()) if counter.exists() else 0
+    result = subprocess.run(["/usr/local/libexec/r8q-lab-codex"], stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=360)
+    if result.returncode or result.stdout.strip() != "R8Q_CODEX_TOOL_OK":
+        raise RuntimeError("Unverified Codex tool loop")
+    count = previous + 1
+    tmp = counter.with_suffix(".tmp")
+    with tmp.open("w") as output:
+        output.write(f"{count}\n")
+        output.flush()
+        os.fsync(output.fileno())
+    tmp.replace(counter)
+    directory = os.open(counter.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+    return count
+
+
+def main():
+    if (os.geteuid() == 0 or "r8q.lab" not in Path("/proc/cmdline").read_text().split()
+            or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")):
+        sys.exit("Only run as a non-root job in the client VM")
+    while True:
+        count = run_once(Path("completed"))
+        uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
+        print(f"R8Q_AGENT_OK runs={count} uptime={uptime}", flush=True)
+        time.sleep(240)
+
+
+if __name__ == "__main__":
+    main()

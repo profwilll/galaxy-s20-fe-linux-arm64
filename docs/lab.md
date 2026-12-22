@@ -78,6 +78,24 @@ This tests the client, its sandbox and a round trip through a shell tool.
 The provider is deterministic. Model quality, external API access, usage
 limits, provider authentication and production job permissions remain untested.
 
+### Running the client under systemd
+
+The optional clients profile also runs the [same fixture as a job](../lab/guest/agent-job)
+with the `r8q-job@offline` template. Each completed tool loop advances a counter
+using fsync and atomic replacement. The job waits four minutes before the
+next task. Logs contain the counter and guest uptime. Each boot must produce
+a fresh result with forward progress since the previous boot. The supervisor
+must see zero unexpected restarts for this job. The separate canary still
+has one intentional failure per boot.
+
+The extended check schedules one observation per minute on the controller's
+monotonic clock after the cold launch. Each sample checks guest and job
+continuity, recent health records and a fresh RAM test. Stale or discontinuous
+agent results, an overrun of a sampling period or too little progress fail the
+run. The minimum is one new agent completion per full eleven minutes, allowing
+for emulation and the tool timeout. A long observation starts only after all
+three boots and the operator's separate CLI check pass.
+
 ## Logs and reproducibility
 
 Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,

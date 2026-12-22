@@ -56,12 +56,15 @@ def profile(image, key, mode):
 
 
 class Client:
-    def __init__(self, directory, image):
+    def __init__(self, directory, image, *, clients=False):
         self.key = directory / "client"
         self.invalid = directory / "untrusted"
         self.known = directory / "known_hosts"
         self.boot = ""
         self.runs = 0
+        self.clients = clients
+        self.agent_runs = 0
+        self.agent_boot = ""
         self.image = image
         keygen(self.key)
         keygen(self.invalid)
@@ -118,15 +121,22 @@ class Client:
                 raise RuntimeError("Guest did not explicitly deny the negative SSH test")
         print("SSH verified with pinned host key. Invalid key and root denied.", flush=True)
 
+    def verify_command(self):
+        return f"{VERIFY} {self.boot}" + (" agent" if self.clients else "")
+
     def check_services(self):
-        deadline = time.monotonic() + 300
+        deadline = time.monotonic() + (420 if self.clients else 300)
         reason = None
         while time.monotonic() < deadline:
-            status = self.request(f"{VERIFY} {self.boot}")
+            status = self.request(self.verify_command())
             if status.returncode == 0:
                 break
             if "unexpected reboot" in status.stderr:
                 raise RuntimeError("Unexpected reboot during service startup")
+            if "unexpected agent restart" in status.stderr:
+                # Reproduce interactively as the non-root operator to get a safe reason.
+                self.shell("/usr/local/libexec/r8q-lab-codex", timeout=360)
+                raise RuntimeError("Supervised agent restarted unexpectedly. Operator CLI succeeded.")
             message = status.stderr.strip()[-220:] or "waiting for a service observation"
             if message != reason:
                 reason = message
@@ -145,7 +155,14 @@ class Client:
         print("Active services, TUN, unauthenticated Tailscale and restart verified.", flush=True)
 
     def checkpoint(self):
-        state = json.loads(self.shell(f"{VERIFY} {self.boot}"))
+        state = json.loads(self.shell(self.verify_command()))
+        if self.clients:
+            count = state["agent_runs"]
+            if count < self.agent_runs or (self.boot != self.agent_boot and count == self.agent_runs):
+                raise RuntimeError("Agent progress lost across boots")
+            self.agent_boot = self.boot
+            self.agent_runs = count
+            print(f"Supervised agent completions {count}", flush=True)
         if state["runs"] <= self.runs:
             raise RuntimeError("Job failed to advance between observations")
         self.runs = state["runs"]
@@ -201,9 +218,19 @@ def exercise(client, mode, minutes):
                 else:
                     client.persistence()
                 if phase == "cold":
-                    for _ in range(minutes):
-                        time.sleep(60)
+                    baseline = client.agent_runs
+                    since = time.monotonic()
+                    for step in range(1, minutes + 1):
+                        remaining = since + 60 * step - time.monotonic()
+                        if remaining <= 0:
+                            raise RuntimeError("A previous observation exceeded one minute")
+                        time.sleep(remaining)
                         client.checkpoint()
+                    duration = time.monotonic() - since
+                    if client.clients and client.agent_runs - baseline < minutes // 11:
+                        raise RuntimeError("Insufficient supervised agent completions")
+                    if minutes:
+                        print(f"Observed {minutes} intervals over {duration:.1f}s", flush=True)
                 client.shell("systemctl is-active r8q-lab-end.path; touch finish-lab")
             if proc.wait(timeout=300) != 0:
                 raise RuntimeError("QEMU did not shut down cleanly")
@@ -229,7 +256,7 @@ def main():
         with tempfile.TemporaryDirectory(dir="/tmp") as private, vm.copy_disk(vm.BASE) as image:
             vm.check_disk(image)
             vm.audit_base(image)
-            client = Client(Path(private), image)
+            client = Client(Path(private), image, clients=args.clients)
             if args.usb or args.tailnet:
                 mode = "usb" if args.usb else "tailnet"
                 profile(image, client.key, mode)

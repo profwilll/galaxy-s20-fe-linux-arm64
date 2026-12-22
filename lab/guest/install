@@ -37,6 +37,10 @@ for unit in ssh.service tailscaled.service systemd-networkd.service r8q-health.t
         exit 1
     fi
 done
+if [ -x /etc/r8q/jobs/offline ]; then
+    systemctl --root=/ enable r8q-job@offline.service
+    [ "$(systemctl --root=/ is-enabled r8q-job@offline.service)" = enabled ]
+fi
 echo R8Q_PROFILE_SERVICES
 if [ -f /mnt/usb-test ]; then /bin/sh /mnt/usb-test; fi
 if [ -f /mnt/tailnet-test ]; then /bin/sh /mnt/tailnet-test; fi

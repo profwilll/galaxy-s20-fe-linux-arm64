@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 
+AGENT = "r8q-job@offline.service"
 JOB = "r8q-job@canary.service"
 UNITS = ["ssh.service", "tailscaled.service", "systemd-networkd.service",
          "r8q-health.timer", JOB, "r8q-lab-end.path"]
@@ -20,17 +21,32 @@ def require(condition, message):
         sys.exit(message)
 
 
+def agent_status(logs, uptime):
+    results = [(int(n), int(at)) for n, at in re.findall(
+        r"^R8Q_AGENT_OK runs=(\d+) uptime=(\d+)$", logs, re.MULTILINE)]
+    require(results, "no completed agent task")
+    for (old, previous), (new, current) in zip(results, results[1:]):
+        require(new == old + 1 and current > previous, "inconsistent agent history")
+    count, last = results[-1]
+    require(count > 0 and 0 <= uptime - last <= 630, "agent result missing or stale")
+    return count
+
+
 def check():
-    require(len(sys.argv) == 2 and
+    clients = sys.argv[2:] == ["agent"]
+    selected = UNITS + ([AGENT] if clients else [])
+    require((len(sys.argv) == 2 or clients) and
             Path("/proc/sys/kernel/random/boot_id").read_text().strip() == sys.argv[1],
             "unexpected reboot")
     states = output("systemctl", "show", "--property=Id,ActiveState,UnitFileState,NRestarts,ControlGroup",
-                    *UNITS)
+                    *selected)
     units = {}
     for block in states.split("\n\n"):
         row = dict(line.split("=", 1) for line in block.splitlines())
         units[row["Id"]] = row
-    for unit in UNITS:
+    if clients and AGENT in units:
+        require(units[AGENT]["NRestarts"] == "0", "unexpected agent restart")
+    for unit in selected:
         require(unit in units, f"{unit} is absent")
         require(units[unit].get("UnitFileState") == "enabled", f"{unit} is not enabled")
         require(units[unit].get("ActiveState") == "active", f"{unit} is not active")
@@ -50,7 +66,12 @@ def check():
     require(0 <= age <= 100, "health timer data is stale")
     require(Path("/dev/net/tun").is_char_device() and Path("/sys/class/net/tailscale0").is_dir(),
             "Tailscale TUN is not present")
-    print(json.dumps({"runs": int(jobs[-1]), "samples": len(records), "last_sample_age_s": age,
+    completed = 0
+    if clients:
+        activity = output("journalctl", "-b", "-u", AGENT, "-o", "cat", "--no-pager")
+        completed = agent_status(activity, int(float(Path("/proc/uptime").read_text().split()[0])))
+    print(json.dumps({"runs": int(jobs[-1]), "agent_runs": completed,
+                      "samples": len(records), "last_sample_age_s": age,
                       "available_kib": records[-1]["mem_available_kib"]}))
 
 
