@@ -431,6 +431,35 @@ of the initial failure was not established. The console also reported
 the mount warning from the previous experiment. The new denial check
 covers one path and one operation. It cannot certify the sandbox.
 
+### Board kernel and checkpoint regression
+
+A separate anonymous checkout of [84be92d](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/84be92d)
+reused the local build cache, checked all eight reproduction entries
+and ran `make vm-board-clients MINUTES=65` with the hardened job
+counter. All three launches reported `6.18.70-r8q-board-lab`. SSH
+was ready after 79.1, 79.7 and 74.3 seconds respectively. The first
+observations across boots showed 1, 3 and 4 supervised completions
+and 3, 18 and 20 canary checkpoints. The local client checks and
+the write-denial check passed.
+
+The measured cold window lasted 3,906.0 s. Results from
+`tools/soak_report.py --require-board --hourly` follow. The first
+observation is the baseline. The two periods exclude it.
+
+| Nominal minutes | New Codex tasks | New canary checkpoints | New timer records | Minimum available KiB | Task median, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1–60 | 13 | 120 | 57 | 1,316,860 | 24,725 |
+| 61–65 | 1 | 10 | 5 | 1,349,780 | 23,915 |
+
+The final counts were 18 and 150. The agent's memory peak was 435,252 KiB
+with zero new memory-high or memory-max events. The longest gap between
+health records was 69 s and the oldest observed sample was 63 s old.
+All 66 memory checks passed. The guest closed its journal cleanly and
+the last ext4 check passed. The consoles still recorded the mount
+warning described above and a delayed high-resolution timer interrupt.
+A separate QEMU experiment shared this workstation during the test.
+These timings include software emulation.
+
 ## Stalled agent and bounded restarts
 
 The first [watchdog run](lab.md#recover-a-stalled-agent-and-bound-repeated-failures)
