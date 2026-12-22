@@ -144,6 +144,12 @@ class Client:
                 raise RuntimeError(f"No version returned for {name}")
             print(name, version.splitlines()[0][:100], flush=True)
 
+        if clients:
+            marker = self.shell("/usr/local/libexec/r8q-lab-codex", timeout=360)
+            if marker != "R8Q_CODEX_TOOL_OK":
+                raise RuntimeError("Offline agent loop did not complete")
+            print(marker, flush=True)
+
     def persistence(self):
         self.shell("test $(git -C project show HEAD:sample) = r8q; "
                    "journalctl -b -1 -u r8q-job@canary --no-pager -o cat | grep -q R8Q_JOB_OK; "

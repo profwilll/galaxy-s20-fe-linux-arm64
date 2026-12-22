@@ -47,6 +47,7 @@ install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
 size=640M
 if [[ $mode == clients ]]; then
     size=2G
+    install -Dm 0755 /repo/lab/guest/codex-offline "$root/usr/local/libexec/r8q-lab-codex"
     /repo/tests/clients.sh /work/clients
     install -d "$root/opt/clients/node_modules"
     # Skip the optional musl build of Copilot. The guest uses glibc.

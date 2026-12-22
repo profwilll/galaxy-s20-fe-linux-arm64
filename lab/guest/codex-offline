@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""Drive the real CLI through two local streamed turns in the isolated guest."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+
+
+class Fixture:
+    def __init__(self):
+        self.challenge = secrets.token_hex(16)
+        self.issued = False
+        self.verified = False
+
+    def reply(self, body):
+        if not self.issued:
+            tools = {tool.get("name") for tool in body.get("tools", [])}
+            if "exec_command" in tools:
+                name, args = "exec_command", {"cmd": "cat challenge.txt"}
+            elif "shell_command" in tools:
+                name, args = "shell_command", {"command": "cat challenge.txt"}
+            elif "shell" in tools:
+                name, args = "shell", {"command": ["cat", "challenge.txt"]}
+            else:
+                raise ValueError("No supported shell tool offered")
+            self.issued = True
+            return {"type": "function_call", "id": "fc_read", "call_id": "call_read",
+                    "name": name, "arguments": json.dumps(args)}
+        for item in body.get("input", []):
+            if (item.get("type") == "function_call_output" and item.get("call_id") == "call_read"
+                    and self.challenge in str(item.get("output"))):
+                self.verified = True
+                return {"type": "message", "role": "assistant", "id": "msg_success",
+                        "status": "completed", "content": [{"type": "output_text",
+                        "text": "R8Q_OFFLINE_OK", "annotations": []}]}
+            if item.get("type") == "function_call_output" and "bwrap:" in str(item.get("output")):
+                raise ValueError("Guest could not create the read-only Codex sandbox")
+        raise ValueError("Expected a real shell result with the random file contents")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        lab = self.server.lab
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if (self.path != "/v1/responses" or not 0 < length <= 2**21
+                    or self.headers.get("Authorization") or lab.verified):
+                raise ValueError("Unexpected endpoint, credentials or request size")
+            body = json.loads(self.rfile.read(length))
+            item = lab.reply(body)
+        except (ValueError, KeyError, TypeError) as error:
+            self.server.reason = str(error)
+            self.send_error(400)
+            return
+        response_id = "resp_final" if lab.verified else "resp_read"
+        response = {"id": response_id, "object": "response", "status": "in_progress", "output": []}
+        events = [
+            {"type": "response.created", "response": response},
+            {"type": "response.output_item.added", "output_index": 0, "item": item},
+            {"type": "response.output_item.done", "output_index": 0, "item": item},
+            {"type": "response.completed", "response": dict(response, status="completed", output=[item])},
+        ]
+        stream = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(stream)))
+        self.end_headers()
+        self.wfile.write(stream)
+
+
+def run(home, port, lab):
+    repo = home / "test"
+    repo.mkdir()
+    (repo / "challenge.txt").write_text(lab.challenge + "\n")
+    settings = home / ".codex"
+    settings.mkdir(mode=0o700)
+    (settings / "config.toml").write_text(f'''model_provider = "fixture"
+model = "gpt-5.4"
+approval_policy = "never"
+sandbox_mode = "read-only"
+web_search = "disabled"
+check_for_update_on_startup = false
+[analytics]
+enabled = false
+[model_providers.fixture]
+name = "Local test"
+base_url = "http://127.0.0.1:{port}/v1"
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+request_max_retries = 0
+stream_max_retries = 0
+''')
+    return subprocess.run(
+        ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
+         "-o", str(home / "result"), "Read challenge.txt with cat, then report success."],
+        cwd=repo, timeout=300, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(settings),
+             "LC_ALL": "C.UTF-8", "CI": "true", "NO_COLOR": "1", "SHELL": "/bin/bash"})
+
+
+def main():
+    if os.geteuid() == 0 or "r8q.lab" not in Path("/proc/cmdline").read_text().split():
+        sys.exit("Only run as an unprivileged laboratory user inside QEMU")
+    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.lab = Fixture()
+        server.reason = "Incomplete tool loop"
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        home = Path(tmp)
+        try:
+            result = run(home, server.server_port, server.lab)
+        finally:
+            server.shutdown()
+            thread.join(timeout=10)
+        if result.returncode or not server.lab.verified:
+            sys.exit(server.reason + " (CLI exit " + str(result.returncode) + ")")
+        if (home / "result").read_text().strip() != "R8Q_OFFLINE_OK":
+            sys.exit("Missing final agent response")
+        print("R8Q_CODEX_TOOL_OK")
+
+
+if __name__ == "__main__":
+    main()

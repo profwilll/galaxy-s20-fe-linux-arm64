@@ -61,6 +61,21 @@ A failed run exits nonzero. Look for `R8Q_EARLY_OK`, `R8Q_BOOTSTRAP_OK`,
    journal freshness and TUN. A prolonged run measures progress under
    emulation only.
 
+### Exercising Codex without an account
+
+The clients profile runs [a temporary local provider](../lab/guest/codex-offline)
+over the VM's loopback. It uses the
+[custom provider settings](https://developers.openai.com/codex/config-reference/),
+[streamed responses](https://developers.openai.com/api/docs/guides/streaming-responses/)
+and [non-interactive mode](https://developers.openai.com/codex/noninteractive/).
+The real CLI gets a fresh home, no credentials, the read-only sandbox and
+one instruction to read a test file. The fixture sends a fixed tool call.
+It returns a final success message only if the matching tool output contains
+the random contents of the file. The script then checks the CLI's final output.
+This tests the client, its sandbox and a round trip through a shell tool.
+The provider is deterministic. Model quality, external API access, usage
+limits, provider authentication and production job permissions remain untested.
+
 ## Logs and reproducibility
 
 Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,
