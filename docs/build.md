@@ -77,3 +77,22 @@ Elapsed microseconds include allocation and verification. Do not interpret
 the result as sustainable memory bandwidth. The sample count, host elapsed
 time and Android Wi-Fi association indication are added by the test runner.
 This cannot verify the mainline drivers or connectivity after a reboot.
+
+## Early diagnostics and the headless DT experiment
+
+Both `make dtb` and `make kernel` produce the upstream DTB and a separate
+`.local/work/kernel/sm8250-samsung-r8q-headless.dtb`. The
+[GPL-2.0-only derivative](../kernel/sm8250-samsung-r8q-headless.dts) includes
+the pinned upstream DTS at build time. Its only changes disable the ADSP, CDSP
+and SLPI nodes and remove their firmware-name properties. Keep remote processor
+memory reserved. This avoids depending on unredistributed firmware during
+early diagnostics. Validate possible power and temperature dependencies
+before using it on hardware. PCIe0 stays disabled.
+
+`make initramfs` creates `.local/work/early.cpio.gz`. The kernel's
+`gen_init_cpio` fixes timestamps, owners and device nodes without root. The
+[init script](../kernel/init) mounts virtual filesystems, attempts read-only
+pstore access, checks for UFS, USB controllers and power supplies, emits a
+health record on the console and stops. It offers no network service, writable
+shell or real root filesystem. Automatic poweroff is for QEMU only. The
+kernel and BusyBox are GPL-licensed. Keep this generated archive local.

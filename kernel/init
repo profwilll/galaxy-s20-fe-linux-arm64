@@ -1,0 +1,37 @@
+#!/bin/sh
+# Diskless early observation only. Never mount storage or open a login shell.
+[ "$$" -eq 1 ] || exit 1
+bb=/bin/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+echo R8Q_EARLY_START
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs sysfs /sys
+if [ -d /sys/fs/pstore ]; then
+    "$bb" mount -t pstore -o ro pstore /sys/fs/pstore && echo R8Q_PSTORE_MOUNTED
+fi
+board=unknown
+compat=/sys/firmware/devicetree/base/compatible
+if [ -r "$compat" ]; then
+    compatible=$("$bb" tr '\000' '\n' <"$compat")
+    case "$compatible" in
+        *linux,dummy-virt*) board=qemu ;;
+        *samsung,r8q*) board=r8q-family ;;
+    esac
+fi
+echo "R8Q_BOARD=$board"
+"$bb" sleep 2
+for path in /sys/class/block/sd? /sys/class/udc/* /sys/class/power_supply/*; do
+    [ ! -e "$path" ] || echo "R8Q_PRESENT=$path"
+done
+if /bin/r8q-health --check; then
+    echo R8Q_EARLY_OK
+else
+    echo R8Q_EARLY_FAILED
+fi
+if [ "$board" = qemu ]; then
+    "$bb" poweroff -f
+fi
+# No storage writes, charging controls, remote access, panic or reboot loop.
+echo 'Diagnostic stop. This is not a server boot.'
+while :; do "$bb" sleep 60; done

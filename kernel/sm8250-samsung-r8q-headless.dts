@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Experimental bring-up profile. Keep the upstream board identity and memory map.
+#include "sm8250-samsung-r8q.dts"
+
+// No audio, camera or sensor hub firmware is staged. Retain reserved memory.
+// Before enabling any of these, check dependencies such as thermal reporting.
+&adsp {
+	/delete-property/ firmware-name;
+	status = "disabled";
+};
+
+&cdsp {
+	/delete-property/ firmware-name;
+	status = "disabled";
+};
+
+&slpi {
+	/delete-property/ firmware-name;
+	status = "disabled";
+};

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Use the selected kernel's own dtc and include paths. Leave the stock DTB intact.
+set -euo pipefail
+tree=/sources/linux-6.18.70
+out=/work/kernel
+board=$tree/arch/arm64/boot/dts/qcom
+includes=$tree/scripts/dtc/include-prefixes
+name=sm8250-samsung-r8q-headless
+gcc -E -nostdinc -I "$includes" -I "$board" -undef -D__DTS__ -x assembler-with-cpp \
+    "/repo/kernel/$name.dts" | "$out/scripts/dtc/dtc" -I dts -O dtb -b 0 \
+    -i "$board" -i "$includes" -Wno-unique_unit_address -Wno-unit_address_vs_reg \
+    -Wno-avoid_unnecessary_addr_size -Wno-alias_paths -Wno-graph_child_address \
+    -Wno-interrupt_map -Wno-simple_bus_reg -o "$out/$name.dtb"
+cd "$out"
+/repo/tests/headless.sh "$name.dtb"
+sha256sum "$name.dtb" >headless.sha256
+cat headless.sha256
