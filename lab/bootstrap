@@ -1,4 +1,6 @@
-#!/bin/sh
+#!/r8q/busybox sh
+# shellcheck shell=sh
+# Use a static PID 1. Upgrading the live dynamic shell would keep orphan inodes open.
 # The selected trixie archive includes arch:all in the binary-arm64 index.
 export ARCH_ALL_SUPPORTED=0
 # Temporary PID 1 in the ARM64 VM. The builder never chroots on the host.
@@ -9,12 +11,18 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DEBIAN_FRONTEND=no
 finish() {
     code=$?
     trap - EXIT
+    set +e
     if [ "$code" -ne 0 ]; then
         echo "R8Q_BOOTSTRAP_FAILED $code"
         "$bb" tail -n 30 /debootstrap/debootstrap.log || true
     fi
     "$bb" sync
-    "$bb" mount -t ext4 -o remount,ro /dev/vda / || true
+    if "$bb" mount -t ext4 -o remount,ro /dev/vda / &&
+       "$bb" grep -Eq '^[^ ]+ / ext4 ro(,| )' /proc/mounts; then
+        if [ "$code" -eq 0 ]; then echo R8Q_BOOTSTRAP_OK; fi
+    else
+        echo R8Q_READONLY_REMOUNT_FAILED
+    fi
     "$bb" poweroff -f
 }
 trap finish EXIT
@@ -47,4 +55,3 @@ printf '%s\n' 'deb https://deb.debian.org/debian trixie main' \
     'deb https://deb.debian.org/debian trixie-updates main' \
     'deb https://deb.debian.org/debian-security trixie-security main' >/etc/apt/sources.list
 dpkg-query -W >/r8q/base.packages
-echo R8Q_BOOTSTRAP_OK

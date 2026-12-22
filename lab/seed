@@ -1,4 +1,6 @@
-#!/bin/sh
+#!/r8q/busybox sh
+# shellcheck shell=sh
+# Use a static PID 1. Upgrading the live dynamic shell would keep orphan inodes open.
 # One-shot VM-only profile import. The source disk is mounted read-only.
 set -eu
 [ "$$" -eq 1 ] && [ -x /r8q/busybox ] || exit 1
@@ -7,10 +9,16 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C
 finish() {
     code=$?
     trap - EXIT
+    set +e
     if [ "$code" -ne 0 ]; then echo "R8Q_SEED_FAILED $code"; fi
     "$bb" sync
     "$bb" umount /mnt || true
-    "$bb" mount -t ext4 -o remount,ro /dev/vda / || true
+    if "$bb" mount -t ext4 -o remount,ro /dev/vda / &&
+       "$bb" grep -Eq '^[^ ]+ / ext4 ro(,| )' /proc/mounts; then
+        if [ "$code" -eq 0 ]; then echo R8Q_SEED_OK; fi
+    else
+        echo R8Q_READONLY_REMOUNT_FAILED
+    fi
     "$bb" poweroff -f
 }
 trap finish EXIT
@@ -23,4 +31,3 @@ for _ in 1 2 3 4 5; do [ ! -b /dev/vdb ] || break; sleep 1; done
 mount -t ext4 -o ro,nosuid,nodev /dev/vdb /mnt
 [ -f /mnt/r8q-lab-profile ]
 /bin/sh /mnt/install
-echo R8Q_SEED_OK
