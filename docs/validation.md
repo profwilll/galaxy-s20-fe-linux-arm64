@@ -144,10 +144,26 @@ All USB endpoints in this experiment were internal. The Galaxy was not
 attached to the VM. The real handset tests used stock Android and Samsung
 Download Mode. See the [transport test](lab.md#virtual-usb-recovery-channel).
 
+## Tailscale on an isolated virtual network
+
+In a separate, offline ARM64 transport test, two Tailscale 1.104.5 daemons
+connected to the private test control server. Both reported Running and saw
+one peer. The observer routed the peer address over `tailscale0`. Three of
+three overlay pings returned and OpenSSH completed the non-root memory test.
+The server daemon then stopped and restarted with the same state. The test
+observed three replies for four packets during reconnection. A second SSH
+session succeeded without another Tailscale login. This was recovery after
+an interruption. Continuous packet delivery was not demonstrated.
+
+`make vm-tailnet` ended in `R8Q_TAILNET_ACCEPTED` after 145 seconds including
+the cached Go build, profile staging, the two sessions and a clean ext4
+check. See [the test topology](lab.md#local-tailscale-transport-test). No
+production control plane, access policy or real handset was involved.
+
 ## What is still unproven
 
 There has been no native phone boot, hardware charger or thermal-control
 validation, UFS write test under mainline, persistent native Wi-Fi, physical
-reset test, tailnet enrollment or unattended phone workload. Treat the
+reset under mainline, production tailnet enrollment or unattended phone workload. Treat the
 [stock recovery requirements](recovery.md) as open. The stock firmware
 inspector has only been tested against synthetic archives.

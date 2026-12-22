@@ -1,0 +1,116 @@
+#!/bin/sh
+# Entirely within an offline guest. Never use real Tailscale identities here.
+set -eu
+tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.net_test
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+[ -f /mnt/r8q-lab-profile ] && [ -x /mnt/control ] && [ -c /dev/net/tun ] || exit 1
+# The arm64 defconfig creates an inactive SIT tunnel even with -nic none.
+for dev in /sys/class/net/*; do
+    case ${dev##*/} in
+        lo) ;;
+        sit0) [ "$(( $(cat "$dev/flags") & 1 ))" -eq 0 ] || exit 1 ;;
+        *) exit 1 ;;
+    esac
+done
+[ -z "$(ip -4 route show default)" ] && [ -z "$(ip -6 route show default)" ] || exit 1
+d=/run/tn
+mkdir -p "$d"
+mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs "$d"
+mkdir "$d/host" "$d/client"
+host=
+client=
+control=
+shutdown_lab() {
+    result=$?
+    trap - EXIT
+    set +e
+    if [ "$result" -ne 0 ]; then
+        echo R8Q_TAILNET_FAILED
+        # These files belong to the disposable guest. Keep console logs private.
+        for f in "$d"/*.log; do
+            [ ! -f "$f" ] || tail -25 "$f"
+        done
+    fi
+    for pid in "$client" "$host" "$control"; do
+        [ -z "$pid" ] || kill "$pid" 2>/dev/null
+    done
+    wait
+    ip netns del observer
+    umount "$d" || exit 1
+    exit "$result"
+}
+trap shutdown_lab EXIT
+ip link set lo up
+ip netns add observer
+ip link add server0 type veth peer name client0
+ip link set client0 netns observer
+ip -n observer link set lo up
+ip -n observer address add 192.168.78.1/30 dev client0
+ip -n observer link set client0 up
+ip address add 192.168.78.2/30 dev server0
+ip link set server0 up
+ip netns exec observer ping -q -n -w 15 -c 2 192.168.78.2
+/mnt/control >"$d/control.log" 2>&1 &
+control=$!
+export TS_DEBUG_FIREWALL_MODE=nftables
+start_host() {
+    tailscaled --statedir="$d/host" --socket="$d/host.sock" --port=41641 \
+        --no-logs-no-support >>"$d/host.log" 2>&1 &
+    host=$!
+}
+start_host
+ip netns exec observer tailscaled --statedir="$d/client" --socket="$d/client.sock" \
+    --port=41641 --no-logs-no-support >"$d/client.log" 2>&1 &
+client=$!
+for _ in $(seq 1 50); do
+    kill -0 "$control" "$host" "$client"
+    if [ -S "$d/host.sock" ] && [ -S "$d/client.sock" ] &&
+       ss -ntl | grep -Fq '192.168.78.2:8080'; then break; fi
+    sleep 1
+done
+kill -0 "$control" "$host" "$client"
+for role in host client; do
+    timeout 130 tailscale --socket="$d/$role.sock" up --timeout=100s --accept-dns=false \
+        --login-server=http://192.168.78.2:8080 --hostname="r8q-$role"
+done
+check_peers() {
+    for role in host client; do
+        timeout 30 tailscale --socket="$d/$role.sock" status --json >"$d/$role.json" || return 1
+    done
+    python3 - "$d" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+for name, own, peer in (("host", "100.64.0.1", "100.64.0.2"), ("client", "100.64.0.2", "100.64.0.1")):
+    state = json.loads((Path(sys.argv[1]) / f"{name}.json").read_text())
+    peers = state.get("Peer") or {}
+    if (state.get("BackendState") != "Running" or own not in (state.get("TailscaleIPs") or [])
+            or len(peers) != 1 or peer not in next(iter(peers.values()))["TailscaleIPs"]):
+        sys.exit(1)
+PY
+}
+wait_for_tunnel() {
+    for _ in $(seq 1 30); do
+        kill -0 "$control" "$host" "$client"
+        if check_peers && ip -n observer route get 100.64.0.1 | grep -Fq ' dev tailscale0 ' &&
+           ip route get 100.64.0.2 | grep -Fq ' dev tailscale0 '; then
+            ip netns exec observer ping -q -n -w 15 -c 3 100.64.0.1 || continue
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
+wait_for_tunnel
+echo R8Q_TUNNEL_OK
+/bin/sh /mnt/peer-ssh 100.64.0.1
+echo R8Q_TAILNET_SSH_OK
+# A fresh daemon must reconnect with the same local identity, without another up.
+kill "$host"
+wait "$host" || true
+host=
+start_host
+wait_for_tunnel
+/bin/sh /mnt/peer-ssh 100.64.0.1
+echo R8Q_TAILNET_RECONNECTED

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Disposable, unprivileged Go compiler for the optional tailnet fixture.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+# Official golang:1.27.3-trixie, linux/amd64.
+image=golang@sha256:a5406f41680f17b4aa0b49de641e00f116215f5c8829d548d29cb44c4f85aa4f
+cache=$PWD/.local/work/go
+mkdir -p "$cache"
+options=(--rm --cap-drop ALL --security-opt no-new-privileges --read-only
+         --user "$(id -u):$(id -g)" --tmpfs "/tmp:rw,exec,nosuid,nodev,size=512m"
+         --cpus 1 --memory 1500m --pids-limit 256 -e GOMAXPROCS=2
+         -e GOPATH=/cache -e GOMODCACHE=/cache/modules -e GOCACHE=/cache/cache
+         -e HOME=/tmp -e GOTOOLCHAIN=local -e GOFLAGS=-buildvcs=false
+         -e CGO_ENABLED=0 -w /src -v "$PWD/lab/tailnet:/src:ro" -v "$cache:/cache:rw")
+# Fetch modules through the public Go proxy with checksums enabled.
+docker run "${options[@]}" -e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org \
+    "$image" sh -euc '
+        go list -mod=readonly -deps -test . >/dev/null
+        GOARCH=arm64 GOOS=linux go list -mod=readonly -deps . >/dev/null
+    '
+# Neither test code nor the cross-compiler has an external network.
+docker run "${options[@]}" --pull never --network none -e GOPROXY=off "$image" sh -euc '
+    test -z "$(gofmt -l *.go)"
+    go mod verify
+    go test -count=1 -mod=readonly ./...
+    tmp=$(mktemp /cache/tail.XXXXXXXX)
+    trap '\''rm -f -- "$tmp"'\'' EXIT
+    GOOS=linux GOARCH=arm64 go build -mod=readonly -trimpath -ldflags="-s -w -buildid=" -o "$tmp" .
+    mv -T "$tmp" /cache/control-arm64
+    sha256sum /cache/control-arm64
+'

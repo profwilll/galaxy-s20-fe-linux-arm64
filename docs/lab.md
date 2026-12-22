@@ -51,7 +51,9 @@ A failed run exits nonzero. Look for `R8Q_EARLY_OK`, `R8Q_BOOTSTRAP_OK`,
 4. The test pins the guest host key offline, then uses OpenSSH from inside an
    unprivileged, network-isolated container. QEMU forwards only its loopback
    port 2222. No host port is published. Tailscale must remain at
-   `NeedsLogin`. Tests never join a tailnet or contact an AI service.
+   `NeedsLogin` in the normal server tests. The optional local control
+   experiment below uses an isolated pair of test identities. None of the
+   tests joins an external tailnet or contacts an AI service.
 5. The first boot checks authentication and tooling. A deliberately failed
    non-root job must recover. A warm restart and a separate cold launch on
    the same virtual disk must preserve Git history, journal entries and job
@@ -150,3 +152,42 @@ The test uses manual interface setup. It cannot validate the SM8250 PHY,
 Type-C switching, charger policy, hardware identifiers, networkd matching
 or a real host driver. A physical implementation must choose appropriate USB
 identifiers and a reviewed power configuration before enabling the gadget.
+
+## Local Tailscale transport test
+
+Run `make vm-tailnet` after `make kernel` and `make rootfs`. This optional test
+uses two actual ARM64 tailscaled instances, two separate Linux network
+namespaces and a private control server. It checks **OpenSSH over Tailscale**.
+It does not use the Tailscale SSH product, the workstation's tailnet or a real
+user account.
+
+1. [The Go builder](../tools/tail-builder) requests the pinned Go 1.27.3
+   linux/amd64 container and resolves [locked modules](../lab/tailnet/go.sum)
+   through the public Go proxy with checksums enabled. Tests and the ARM64
+   cross-build run without network access. The optional build needs about
+   1 GiB for the Go cache plus the Docker image.
+2. [The local fixture](../lab/tailnet/main.go) imports Tailscale v1.104.5's
+   [testcontrol](https://github.com/tailscale/tailscale/tree/v1.104.5/tstest/integration/testcontrol)
+   and DERP/STUN implementations under the upstream
+   [BSD 3-Clause license](https://github.com/tailscale/tailscale/blob/v1.104.5/LICENSE).
+   It refuses to start without the virtual machine identity and an explicit
+   test flag. A fresh TLS certificate is pinned in the
+   [single-region relay map](https://github.com/tailscale/tailscale/blob/v1.104.5/tailcfg/derpmap.go).
+   Modules remain in the cache. No external binaries are distributed.
+3. [The guest test](../lab/guest/tailnet-test) runs before systemd on a
+   temporary disk. QEMU has no guest NIC and its container has no network.
+   A veth pair provides a private underlay. The controller binds only the
+   guest's test address. The test controller admits peers automatically.
+   **Never expose it to an external network.**
+4. Two temporary identities must reach Running, see each other and route
+   peer traffic through `tailscale0`. A peer in the other network namespace
+   pins the OpenSSH host key and runs a non-root RAM check. Then the server
+   daemon restarts with its previous state in guest tmpfs. Peer reachability
+   and SSH must return without another login. Both client states are discarded
+   with the guest. The test checks connectivity through the overlay without
+   requiring any particular direct or relayed path.
+
+Expect `R8Q_TAILNET_ACCEPTED` after a clean shutdown and disk check. See the
+private `.local/work/tailnet-test.log` for failures. Real identity provisioning,
+access policy, key expiry, DNS, roaming, external relays and Internet outages
+require separate testing on the final installation.
