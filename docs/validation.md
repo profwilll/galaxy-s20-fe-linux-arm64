@@ -4,6 +4,14 @@ Measurements from 2026-12-22. The [handset](hardware.md), the emulated
 ARM64 machine and the x86-64 build host are three separate test environments.
 The tests have no production credentials. Raw logs and identifiers stay local.
 
+| Question | Evidence |
+| --- | --- |
+| What ran on the phone? | [Stock Android](#galaxy-s20-fe-with-stock-android-12) and [two returns from service modes](#physical-mode-rehearsal-and-two-returns-to-android) |
+| Can the artifacts be rebuilt? | [Reproduction](#reproduction), [board drivers](#board-driver-experiment) and [storage checks](#ufs-regulator-checks-and-virtual-discovery) |
+| What did the virtual server run? | [Server boots](#debian-13-server-under-qemu-virt), [Codex sessions](#one-hour-of-supervised-codex-tasks-under-arm64-emulation) and [development packages](#offline-node-bindings-and-python-api) |
+| How did it handle failures? | [Watchdogs](#stalled-agent-and-bounded-restarts), [backup recovery](#restore-test-with-two-independent-installations) and [abrupt VM stop](#recovery-from-an-abrupt-vm-stop) |
+| Did remote administration survive an outage? | [Simulated networks](#network-and-application-recovery-repeats) and [remaining hardware tests](#what-is-still-unproven) |
+
 ## Galaxy S20 FE with stock Android 12
 
 Three [read-only probes](../tools/phone.py) returned the same partition map.

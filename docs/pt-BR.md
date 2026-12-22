@@ -27,6 +27,11 @@ ficam fora do escopo.
   do controle de banda do processador. A análise estática verificou 25
   associações entre dispositivos e drivers. O boot sem disco passou no
   QEMU. O hardware do Galaxy ainda precisa de ensaios específicos.
+- No [teste UFS](research/ufs.md), o Linux detectou quatro unidades
+  virtuais e sete partições sem montar os volumes. O emulador falhou
+  na consulta do modo de energia e na atualização de horário do UFS.
+  No Galaxy há duas unidades com a mesma capacidade. Nunca identifique
+  uma partição a gravar apenas pelo tamanho ou pela letra do disco.
 - O Debian 13 ARM64 com 196 pacotes passou pelo primeiro boot, um reinício
   e uma partida a frio na VM. O SSH aceitou a chave do operador e recusou
   root e uma chave estranha. O histórico Git, os registros e o progresso
@@ -40,10 +45,19 @@ ficam fora do escopo.
   Removido o disco de teste, outra VM recusou a antiga chave e a cópia
   truncada, recuperou os arquivos íntegros e retomou o cálculo. O teste
   usa dados fictícios. A recuperação de firmware Samsung continua pendente.
-- Na VM, o Codex concluiu 16 tarefas supervisionadas, 13 durante a janela
-  de uma hora. O cliente executou uma ferramenta real para ler um arquivo
-  aleatório. O provedor local simulado conferiu o resultado. A integração
-  com um modelo remoto e o uso prolongado no Galaxy permanecem pendentes.
+- Em dois [ensaios de uma hora](validation.md#one-hour-of-supervised-codex-tasks-under-arm64-emulation),
+  o Codex concluiu 13 e 12 tarefas nas respectivas janelas de observação.
+  A CLI executou uma ferramenta e leu um valor aleatório. O provedor
+  local simulado conferiu o resultado. A integração com um modelo
+  remoto e o uso prolongado no Galaxy permanecem pendentes.
+- O [supervisor](lab.md#recover-a-stalled-agent-and-bound-repeated-failures)
+  reiniciou um processo travado e limitou outro serviço que falhava
+  repetidamente. Ao encher um volume isolado de 1 MiB, o teste preservou
+  o contador anterior e conseguiu atualizá-lo após liberar espaço.
+- Os testes de [dependências nativas](validation.md#offline-node-bindings-and-python-api)
+  usaram 15 pacotes npm e 27 pacotes Python, incluindo oito específicos
+  para AArch64. A API de teste recuperou o resultado do SQLite após
+  reiniciar. Os projetos e ambientes de produção ficaram no notebook.
 - Duas instâncias ARM64 do Tailscale se comunicaram com um servidor de
   controle de teste. A sessão SSH pôde ser reaberta após reiniciar o
   daemon. Em outra VM, a estação voltou a se associar ao Wi-Fi simulado
@@ -69,7 +83,7 @@ git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
 cd galaxy-s20-fe-linux-arm64
 make test
 make builder
-make lint
+make test-builder lint
 make verify-kernel
 make kernel
 make early
@@ -81,17 +95,24 @@ make vm-restore
 # Perfil experimental separado para verificar as dependências da placa
 make board-kernel
 make board-early
+make vm-handoff vm-bindings
+# Diagnóstico de armazenamento e reinício apenas no emulador
+make ufs-kernel vm-ufs
+make timer-kernel vm-timer-reset
+make vm-interrupt
 # Ensaio opcional com um kernel separado para simular o barramento USB
 make usb-kernel
 make early-usb
 make vm-usb
-# Comparação de duas descrições de hardware da LineageOS
-make reference-dt memory-map
+# Comparação das árvores de referência, incluindo duas revisões de placa
+make downstream-history check-board
+make board-ufs board-idle
 # Tailscale e perda do Wi-Fi em uma rede isolada
 make vm-tailnet
 make wifi-kernel
 make vm-wifi
 make vm-wifi-tailnet
+make vm-wifi-clock
 ```
 
 O alvo `pstore` provoca uma falha intencional **apenas em uma VM sem discos**.
@@ -99,7 +120,10 @@ Os detalhes estão nos guias de [compilação](build.md), [diagnóstico](diagnos
 e [instalação do Debian virtual](lab.md). Os testes com os clientes de
 desenvolvimento exigem também Node 22 e npm 10 no computador.
 Após `make rootfs`, use `make vm-clients MINUTES=60` para acompanhar uma
-hora de execução. O [guia de medição](lab.md#summarize-one-complete-observation)
+hora de execução. Com o kernel de placa já compilado, use
+`make vm-board-clients MINUTES=60`. Os alvos opcionais `make vm-watchdog`,
+`make vm-native` e `make vm-python` usam a mesma base descartável.
+O [guia de medição](lab.md#summarize-one-complete-observation)
 explica como guardar o registro local e obter um resumo sem copiar sua saída
 completa.
 

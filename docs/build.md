@@ -11,12 +11,16 @@ Budget several GiB of free space and allow time for cross-compilation.
 ```sh
 make test
 make builder
-make lint
+make test-builder lint
 make health
 make verify-kernel
 make dtb
 make kernel
 ```
+
+`make test` uses the host tools. If the device-tree utilities are
+unavailable it skips tests requiring them. `make test-builder` runs
+the same suite with the pinned tools and no phone access.
 
 The builder targets x86-64 Linux. Its Debian 13 base is pinned by image digest.
 The [APT sources](../buildenv/debian.sources) use the Debian and Debian security

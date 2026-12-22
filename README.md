@@ -39,7 +39,7 @@ git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
 cd galaxy-s20-fe-linux-arm64
 make test
 make builder
-make lint
+make test-builder lint
 make verify-kernel
 make kernel
 make early
@@ -57,13 +57,21 @@ for Debian, service checks, agent tests and longer observations. The
 | Inspect the downstream memory reservations | `make reference-dt memory-map` |
 | Verify persistence and offline command-line clients for an hour | `make rootfs vm-clients MINUTES=60` (requires Node 22 and npm 10) |
 | Diskless USB diagnostics and SSH over a second emulated USB link | `make usb-kernel early-usb rootfs vm-usb` |
+| Scan synthetic UFS logical units without mounting them | `make ufs-kernel vm-ufs` |
+| Check UFS wiring and idle states against four downstream candidates | `make board-kernel downstream-history board-ufs board-idle` |
+| Test a virtual hardware watchdog and retained crash logs | `make timer-kernel vm-timer-reset` |
+| Check server recovery after a stalled agent or a full test volume | `make rootfs board-kernel vm-watchdog` (requires Node 22 and npm 10) |
+| Run native npm bindings and a Python API offline in the guest | `make rootfs board-kernel vm-native vm-python` |
+| Interrupt an active SQLite transaction in a disposable VM | `make rootfs board-kernel vm-interrupt` |
 | Restore a synthetic Git project and SQLite job on a clean guest | `make rootfs vm-restore` |
 | Restart a Tailscale peer | `make rootfs vm-tailnet` |
-| Exercise SSH during Wi-Fi loss and recovery | `make rootfs wifi-kernel vm-wifi vm-wifi-tailnet` |
+| Exercise SSH during Wi-Fi loss, reconnect and restore time | `make rootfs wifi-kernel vm-wifi vm-wifi-tailnet vm-wifi-clock` |
 
 Run `make rootfs` once for a given package snapshot. Omit that target
-when reusing a completed base disk. Run lab targets sequentially. All
-emulated network identities are disposable.
+when reusing a completed base disk. The optional kernel targets can also
+reuse a completed build. Run lab targets sequentially. All emulated network
+identities are disposable. See the [UFS checks](docs/research/ufs.md) for
+the differences between virtual logical units and the phone's controller.
 
 ## Collect evidence on a matching stock phone
 
