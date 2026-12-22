@@ -17,6 +17,25 @@ class TransportTest(unittest.TestCase):
         args = vm.command("r8q.lab", ssh=True, kernel=Path(__file__))
         self.assertIn("tb-size=128", args[args.index("-accel") + 1].split(","))
 
+    def test_board_is_an_explicit_kernel_choice_on_a_virtual_machine(self):
+        markers = 'R8Q_BOARD=qemu R8Q_PSTORE_MOUNTED "arch":"aarch64" "verified_bytes":4194304'
+        with patch.object(vm, "once", return_value=markers) as run:
+            vm.early(board=True)
+            self.assertEqual(run.call_args.kwargs["kernel"], vm.BOARD_KERNEL)
+            self.assertEqual(run.call_args.args[0], "board-early")
+            vm.early()
+            self.assertEqual(run.call_args.kwargs["kernel"], vm.KERNEL)
+        args = vm.command("rdinit=/init", kernel=Path(__file__))
+        self.assertNotIn("-dtb", args)
+        self.assertNotIn("-drive", args)
+        self.assertIn("virt,gic-version=3", args)
+
+    def test_genuine_board_variant_required_for_each_ssh_boot(self):
+        vm.verify_board_release("6.18.70-r8q-board-lab")
+        for release in ("6.18.70-r8q-lab", "6.18.69-r8q-board-lab", "6.18.70-r8q-board-lab+"):
+            with self.assertRaises(ValueError):
+                vm.verify_board_release(release)
+
     def test_version_after_a_setup_banner(self):
         self.assertEqual(acceptance.version_number(
             "Package extraction took 19617ms\nGitHub Copilot CLI 1.0.92.\n"), "1.0.92")

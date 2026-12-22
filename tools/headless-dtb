@@ -2,7 +2,11 @@
 # Use the selected kernel's own dtc and include paths. Leave the stock DTB intact.
 set -euo pipefail
 tree="/sources/$(/repo/tools/kernel-release)"
-out=/work/kernel
+case ${1:-} in
+    "") out=/work/kernel ;;
+    --board-lab) out=/work/board-kernel ;;
+    *) echo 'Expected --board-lab or no argument' >&2; exit 2 ;;
+esac
 board=$tree/arch/arm64/boot/dts/qcom
 includes=$tree/scripts/dtc/include-prefixes
 name=sm8250-samsung-r8q-headless

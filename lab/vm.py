@@ -13,6 +13,7 @@ from urllib.parse import unquote
 EARLY_MIB = 896
 WORK = Path("/work")
 KERNEL = WORK / "kernel/arch/arm64/boot/Image"
+BOARD_KERNEL = WORK / "board-kernel/arch/arm64/boot/Image"
 BASE = WORK / "debian-arm64.ext4"
 
 
@@ -111,8 +112,16 @@ def check_disk(image):
     subprocess.run(["e2fsck", "-fn", image], check=True)
 
 
-def early():
-    text = once("early", "rdinit=/init", "R8Q_EARLY_OK", 180)
+def verify_board_release(value):
+    tool = Path(__file__).resolve().parents[1] / "tools/kernel-release"
+    release = subprocess.check_output([tool], text=True, timeout=10).strip().removeprefix("linux-")
+    if value != release + "-r8q-board-lab":
+        raise ValueError("Guest is not running the pinned board lab build")
+
+
+def early(*, board=False):
+    text = once("board-early" if board else "early", "rdinit=/init", "R8Q_EARLY_OK", 180,
+                kernel=BOARD_KERNEL if board else KERNEL)
     for token in ("R8Q_BOARD=qemu", "R8Q_PSTORE_MOUNTED", '"arch":"aarch64"', '"verified_bytes":4194304'):
         if token not in text:
             raise RuntimeError("Missing early diagnostic field: " + token)
@@ -169,11 +178,11 @@ def bootstrap():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["early", "bootstrap"])
+    parser.add_argument("stage", choices=["early", "board-early", "bootstrap"])
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        {"early": early, "bootstrap": bootstrap}[args.stage]()
+        {"early": early, "board-early": lambda: early(board=True), "bootstrap": bootstrap}[args.stage]()
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
         return 1

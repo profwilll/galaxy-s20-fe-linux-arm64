@@ -33,6 +33,25 @@ kernel:
 	tools/builder tools/kernel
 	tools/builder tools/headless-dtb
 
+.PHONY: board-kernel board-audit board-early vm-board-clients
+board-kernel:
+	tools/fetch kernel
+	tools/builder tools/kernel --board-lab
+	tools/builder tools/headless-dtb --board-lab
+	$(MAKE) board-audit
+
+board-audit:
+	tools/builder bash -ec 'cd /work/board-kernel; sha256sum -c SHA256SUMS headless.sha256; \
+		/repo/tests/board-kernel.sh .; /repo/tests/headless.sh sm8250-samsung-r8q-headless.dtb; \
+		python3 /repo/tools/driver_audit.py'
+
+board-early: board-audit initramfs
+	tools/builder python3 lab/vm.py board-early
+
+vm-board-clients: board-audit health clients
+	tools/fetch server
+	tools/builder python3 lab/acceptance.py --clients --board --minutes "$(MINUTES)"
+
 reference-dt:
 	tools/fetch-reference
 	tools/builder tools/lineage-dt

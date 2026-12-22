@@ -167,6 +167,37 @@ kernel and BusyBox are GPL-licensed. Keep this generated archive local.
 
 See the [QEMU crash and recovery test](diagnostics.md) for the separate pstore experiment.
 
+## Experimental board driver build
+
+Use the same builder, source and DTS. The [additional fragment](../kernel/board-lab.config)
+produces a distinct `.local/work/board-kernel/` tree. If a reference build
+exists the first invocation copies it for an incremental build. The base
+artifacts remain available for comparison.
+
+```sh
+make board-kernel
+make board-audit
+make board-early
+# With the lab rootfs and the client prerequisites from docs/lab.md
+make vm-board-clients MINUTES=60
+```
+
+The [static audit](../tools/driver_audit.py) walks only active DT subtrees.
+It compares each compatible string, including fallbacks, to literal
+Open Firmware aliases in [modules.builtin.modinfo](https://docs.kernel.org/kbuild/kbuild.html#modules-builtin-modinfo).
+The contract checks the board identity and 25 selected nodes. Core
+infrastructure, name-specific matches, wildcards and nodes such as OPP
+tables can have no such alias. A match cannot prove binding, successful
+probe, firmware availability, working interrupts or safe power management.
+
+For a local inventory run `tools/builder python3 tools/driver_audit.py --json`.
+With a full base build, add `--baseline` to see the unmet requirements.
+Exit status 1 is expected for that comparison. Review the
+[driver choices](research/kernel.md#board-driver-experiment) and the
+[measured differences](validation.md#board-driver-experiment).
+The two QEMU targets use the experimental Image with **virt's own DT**.
+The server test checks the exact release over SSH after each boot.
+
 ## Optional direct local Wi-Fi check
 
 On Linux the ADB phone and the workstation's active `wl*` interface must be

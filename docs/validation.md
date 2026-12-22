@@ -144,6 +144,22 @@ The two DTBs were checked offline. The headless one preserved the UFS
 configuration, USB peripheral mode and reserved ramoops region, with three
 DSPs disabled. Neither Samsung DTB was used to boot the QEMU virt machine.
 
+### Board driver experiment
+
+With the same headless DTB, the [driver audit](build.md#experimental-board-driver-build)
+excluded 40 inactive subtrees. It found exact built-in aliases on 53 of 131
+active nodes with compatible strings in the reference kernel. The nine
+gaps in the selected checks were three SMP2P links, IPCC, AOSS, the PMIC
+RTC, EPSS L3 and two bandwidth monitors. The experimental build matched
+62 of 131 and passed all 25 driver checks. This ratio measures metadata
+matches only. It is unsuitable as an estimate of hardware support.
+
+The 30,777,856-byte board Image had SHA-256
+`779c44d8ca41fc992ae53bf89728cf2b3d9749e31274ba5930f325e24e27a444`.
+The original eight reference hashes remained intact. `make board-early`
+produced `R8Q_BOARD=qemu`, `R8Q_PSTORE_MOUNTED`, a successful 4 MiB
+memory check and `R8Q_EARLY_OK`. No Qualcomm peripheral was exercised.
+
 ## Debian 13 server under QEMU virt
 
 The offline bootstrap reported `R8Q_BOOTSTRAP_OK` after about 1,147 guest

@@ -16,6 +16,27 @@ list SM-G780G and SM-G780G/DS. The record specifies Android 13 firmware. Its [va
 - The [Nura / postmarketOS SM8250 package][nura-pkg] uses a 7.3.0 fork. Its [board DTS][nura-dts] and [Samsung DTSI][nura-common] match the Linux 6.18.70 files byte for byte. The underlying `sm8250.dtsi` differs. Its [device page][nura] covers SM-G781B, reports partial battery support and leaves Wi-Fi untested.
 - The [ARM64 defconfig][defconfig] selects modules for Qualcomm UFS, QMP PHY, USB configfs and ramoops. Include the dependency chain in early userspace or build it in. Check the resolved configuration. Building [the DTB][dtb] leaves physical compatibility untested.
 
+## Board driver experiment
+
+The [SM8250 CPU nodes](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L95-L113)
+reference the EPSS L3 interconnect. The [CPU frequency driver](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/cpufreq/qcom-cpufreq-hw.c#L655-L669)
+checks for interconnect paths during probe, so missing providers can affect
+the CPU frequency and thermal controls. The separate [board fragment](../../kernel/board-lab.config)
+adds the [L3 provider](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/interconnect/qcom/osm-l3.c) and the CPU and
+LLCC [bandwidth monitors](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/soc/qcom/icc-bwmon.c).
+The [three SMP2P links](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L874-L950)
+and [AOSS](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250.dtsi#L5083-L5094)
+use IPCC mailboxes. Compile the IPC drivers while keeping the three DSPs off.
+Bandwidth voting and mailbox operations require hardware testing.
+
+The [PM8150 description](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/pm8150.dtsi#L119-L128)
+uses the PM8941 RTC binding. Build the [PM8xxx driver](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/rtc/rtc-pm8xxx.c#L622-L643),
+leave `allow-set-time` absent and disable [periodic kernel writeback](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/rtc/Kconfig#L74-L81).
+Probe itself can enable the RTC. These precautions cannot make a physical
+boot read-only or establish the clock offset. Validate wall time and network
+time synchronization before relying on TLS or unattended timers. No
+charging, PCIe, hardware Wi-Fi or bootloader change is part of this experiment.
+
 ## What to reuse from the 5G port
 
 [sitsirK/r8q-arch][prereqs] specifies **SM-G781x**. Its [installation][arch-install] replaces BOOT with Mu-Silicium, uses `cache` as the EFI system partition and erases `userdata`. Even the SD installer assumes custom UEFI. [Upstream Mu][mu-status] marks r8q inactive and Linux boot unsupported. The [fork][mu-fork] enables DT embedding. Its [binary dependencies][mu-binaries] need separate provenance and redistribution review.

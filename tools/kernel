@@ -8,7 +8,7 @@ src="/sources/$(/repo/tools/kernel-release)"
 out=/work/kernel
 fragments=(/repo/kernel/headless.config)
 case ${1:-} in
-    --usb-lab|--wifi-lab)
+    --usb-lab|--wifi-lab|--board-lab)
         variant=${1#--}
         out=/work/${variant%-lab}-kernel
         fragments+=("/repo/kernel/$variant.config")
@@ -18,7 +18,7 @@ case ${1:-} in
         fi
         ;;
     --dtb-only|"") ;;
-    *) echo 'Expected --dtb-only, --usb-lab, --wifi-lab or no argument' >&2; exit 2 ;;
+    *) echo 'Expected --dtb-only, --usb-lab, --wifi-lab, --board-lab or no argument' >&2; exit 2 ;;
 esac
 mkdir -p "$out"
 cd "$src"
@@ -33,9 +33,11 @@ kmake qcom/sm8250-samsung-r8q.dtb
 /repo/tests/kernel.sh "$out"
 if [[ ${1:-} == --usb-lab ]]; then /repo/tests/usb-kernel.sh "$out"; fi
 if [[ ${1:-} == --wifi-lab ]]; then /repo/tests/wifi-kernel.sh "$out"; fi
+if [[ ${1:-} == --board-lab ]]; then /repo/tests/board-kernel.sh "$out"; fi
 if [[ ${1:-} == --dtb-only ]]; then exit 0; fi
 kmake Image
 cd "$out"
 sha256sum .config arch/arm64/boot/Image arch/arm64/boot/dts/qcom/sm8250-samsung-r8q.dtb > SHA256SUMS
+if [[ ${1:-} == --board-lab ]]; then sha256sum modules.builtin.modinfo >> SHA256SUMS; fi
 cp /opt/r8q-builder.packages builder.packages
 cat SHA256SUMS

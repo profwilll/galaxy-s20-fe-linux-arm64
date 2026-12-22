@@ -35,7 +35,7 @@ def require_markers(console, expected):
         raise RuntimeError(f"Unexpected transport evidence. Expected {expected}, got {seen}")
 
 
-def profile(image, key, mode):
+def profile(image, key, mode, *, board=False):
     name = WORK / f"{uuid.uuid4().hex}.ext4"
     try:
         subprocess.run(["fakeroot", "/repo/tools/pack-profile", key.with_suffix(".pub"), name, mode],
@@ -59,7 +59,8 @@ def profile(image, key, mode):
             vm.once("wifi-seed", "init=/r8q/seed r8q.seed r8q.wifi_test", "R8Q_SEED_OK",
                     1200, root=image, profile=name)
         else:
-            vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image, profile=name)
+            vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image,
+                    profile=name, kernel=vm.BOARD_KERNEL if board else vm.KERNEL)
         vm.check_disk(image)
     finally:
         name.unlink(missing_ok=True)
@@ -254,14 +255,19 @@ class Client:
         print("Previous boot journal, repository and job state persisted.", flush=True)
 
 
-def exercise(client, mode, minutes):
+def exercise(client, mode, minutes, *, board=False):
     for launch, phases in [("warm", ["first", "reboot"]), ("cold", ["cold"])]:
         log = WORK / f"vm-{launch}.log"
-        with vm.machine(log, "r8q.lab", root=client.image, ssh=True, reboot=True) as proc:
+        with vm.machine(log, "r8q.lab", root=client.image, ssh=True, reboot=True,
+                        kernel=vm.BOARD_KERNEL if board else vm.KERNEL) as proc:
             for phase in phases:
                 start = time.monotonic()
                 client.wait_boot(proc)
                 print(f"{phase} SSH ready after {time.monotonic() - start:.1f}s", flush=True)
+                if board:
+                    release = client.shell("uname -r")
+                    vm.verify_board_release(release)
+                    print(f"Board lab build verified over SSH: {release}", flush=True)
                 if phase == "first":
                     client.check_auth()
                 client.check_services()
@@ -297,10 +303,13 @@ def main():
     profile_type.add_argument("--clients", action="store_true")
     for name in ("usb", "tailnet", "wifi", "wifi-tailnet"):
         profile_type.add_argument("--" + name, action="store_const", dest="transport", const=name)
+    parser.add_argument("--board", action="store_true", help="use the experimental board Image on virt")
     parser.add_argument("--minutes", type=int, default=0)
     args = parser.parse_args()
     if not 0 <= args.minutes <= 1440:
         parser.error("minutes must be in the range 0..1440")
+    if args.transport and args.board:
+        parser.error("transport profiles use their own kernels")
     if args.transport and args.minutes:
         parser.error("transport profiles have a fixed duration")
     os.umask(0o077)
@@ -319,9 +328,9 @@ def main():
                 tag = args.transport.upper().replace("-", "_")
                 print(f"R8Q_{tag}_ACCEPTED", flush=True)
                 return 0
-            profile(image, client.key, mode)
+            profile(image, client.key, mode, board=args.board)
             client.pin_host()
-            exercise(client, mode, args.minutes)
+            exercise(client, mode, args.minutes, board=args.board)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
         return 1

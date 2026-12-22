@@ -22,6 +22,11 @@ ficam fora do escopo.
 - O Linux 6.18.70 compilado no notebook iniciou numa máquina virtual ARM64.
   Um teste controlado de falha recuperou o diagnóstico de pânico e a última
   mensagem do console após uma reinicialização virtual.
+- O [kernel experimental](build.md#experimental-board-driver-build) inclui
+  os drivers do relógio do PMIC, da comunicação interna da Qualcomm e
+  do controle de banda do processador. A análise estática verificou 25
+  associações entre dispositivos e drivers. O boot sem disco passou no
+  QEMU. O hardware do Galaxy ainda precisa de ensaios específicos.
 - O Debian 13 ARM64 com 196 pacotes passou pelo primeiro boot, um reinício
   e uma partida a frio na VM. O SSH aceitou a chave do operador e recusou
   root e uma chave estranha. O histórico Git, os registros e o progresso
@@ -44,6 +49,8 @@ ficam fora do escopo.
   daemon. Em outra VM, a estação voltou a se associar ao Wi-Fi simulado
   após queda do ponto de acesso. A tarefa prosseguiu durante a interrupção
   e o SSH voltou pelas rotas local e Tailscale, sem novo cadastro.
+  O processo original do tmux recebeu e confirmou uma mensagem pela
+  nova sessão SSH após a recuperação da conexão.
 - As [árvores da LineageOS](research/lineage-dt.md) indicaram faixas de
   memória reservada que divergem do Linux principal. Ainda faltam os
   arquivos da versão exata do Galaxy para comparar a seleção feita no boot.
@@ -71,6 +78,9 @@ make rootfs
 make verify-artifacts
 make vm
 make vm-restore
+# Perfil experimental separado para verificar as dependências da placa
+make board-kernel
+make board-early
 # Ensaio opcional com um kernel separado para simular o barramento USB
 make usb-kernel
 make early-usb
