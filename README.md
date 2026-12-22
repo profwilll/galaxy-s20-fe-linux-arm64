@@ -9,7 +9,7 @@ and command-line AI clients.
 The kernel runs on QEMU virt. The physical handset still runs its locked
 Samsung OS. A shared `r8q` codename does not establish model compatibility.
 
-[Português](docs/pt-BR.md) · [Validation](docs/validation.md) ·
+[Português](docs/pt-BR.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
 [Recovery](docs/recovery.md) · [Contributing](CONTRIBUTING.md)
 
 ## What works today

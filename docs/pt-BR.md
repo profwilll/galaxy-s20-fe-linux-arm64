@@ -77,7 +77,7 @@ exige firmware Android 13. A unidade testada utiliza Android 12. Uma atualizaç�
 pode elevar a revisão mínima permitida para restauração.
 
 A prioridade é validar o Linux nativo e aproveitar o código Samsung como
-referência. Antes de alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
+referência. Veja as [decisões de arquitetura](architecture.md). Antes de alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
 e o [roteiro de recuperação](recovery.md). Será necessário confirmar que
 existe um conjunto de restauração assinado compatível, uma via de recuperação
 e autorização explícita do proprietário para cada intervenção destrutiva.
