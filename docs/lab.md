@@ -114,6 +114,12 @@ must see zero unexpected restarts for this job. The separate canary still
 has one intentional failure per boot. The service uses a private temporary
 workspace for each task. The durable counter is kept in the state directory.
 On failure only a small diagnostic category is logged by the wrapper.
+The wrapper checks an existing counter before launching the client,
+refuses a symlink or malformed count and uses a fresh temporary file for
+each replacement. Tool launch errors and timeouts have fixed log labels.
+A genuinely missing file is treated as first use. Independent backups
+and idempotent tasks are still required. A crash or failed flush after a
+remote action could result in another attempt at that action.
 
 For the canary and the agent, the guest checks service-level
 [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) limits, OOM
@@ -202,6 +208,16 @@ intentionally leaves one **test** unit failed until the VM shuts down.
   and restarts it. A fresh process must complete a second verified task
   before sending readiness. It checks the durable counter every six
   seconds, sends heartbeats and proves liveness beyond a full interval.
+* Before reporting readiness the second process also tests the same
+  persistence routine on a **separate counter** in a
+  [private temporary filesystem](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html).
+  It checks for one [tmpfs](https://docs.kernel.org/filesystems/tmpfs.html)
+  mounted at the test path with exactly 1 MiB capacity. After recording
+  the first count it reserves the rest of the volume. Writing the second
+  count must fail with `ENOSPC`, leave the first count intact and leave no
+  partial file. Closing the test allocation must allow a successful retry.
+  Only this memory-backed volume is filled. The actual job state stays on
+  its normal ext4 disk.
 * An independent `burst` instance exits with code 42 at every start.
   The unchanged [unit start limit](https://manpages.debian.org/trixie/systemd/systemd.unit.5.en.html)
   must stop retries after five starts within 300 seconds.
@@ -214,8 +230,9 @@ after the last launch, and the exact retry settings. On the pinned
 systemd 257 build, the [service keeps its previous failure](https://github.com/systemd/systemd/blob/v257.13/src/core/service.c#L2074-L2100)
 when the [new start is refused](https://github.com/systemd/systemd/blob/v257.13/src/core/service.c#L5443-L5455).
 Expect `Result=exit-code`, `ExecMainStatus=42` and `NRestarts=5`.
-The ordinary canary and timer must still advance. Look for `R8Q_WATCHDOG_RECOVERED`, `R8Q_RESTART_LIMIT` and
-`R8Q_WATCHDOG_ACCEPTED`.
+The ordinary canary and timer must still advance. Look for
+`R8Q_WATCHDOG_RECOVERED`, `R8Q_SPACE_RECOVERED`,
+`R8Q_RESTART_LIMIT` and `R8Q_WATCHDOG_ACCEPTED`.
 
 The drop-in is confined to the test instance. A production worker must
 send heartbeats on verified progress, handle duplicate work and use

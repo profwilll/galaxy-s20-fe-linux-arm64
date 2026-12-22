@@ -421,6 +421,17 @@ and `R8Q_RESTART_LIMIT` preceded a clean shutdown, ext4 check and
 `R8Q_WATCHDOG_ACCEPTED`. This simulates a stall after successful
 persistence. External operations still need idempotency and replay tests.
 
+A further run exercised the hardened checkpoint writer on both the
+normal disk and a 1 MiB private tmpfs. The guest confirmed `ENOSPC`
+on a second write to a separate counter, re-read the original value,
+checked for partial files and committed the update after freeing the
+allocation. The service kept its own two verified completions. In
+addition to the recovery and restart-limit markers the controller saw
+`R8Q_SPACE_RECOVERED`. The canary advanced from 2 to 6, the maximum
+observed health gap was 62 seconds and the final ext4 check passed.
+The quota test cannot predict how a full root volume would affect
+the journal or other services.
+
 ## Restore test with two independent installations
 
 The [application recovery drill](lab.md#recovery-onto-a-second-installation)

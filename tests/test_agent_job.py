@@ -1,4 +1,6 @@
 """A durable agent checkpoint must follow a verified tool call."""
+from contextlib import redirect_stdout
+import io
 from pathlib import Path
 import runpy
 import subprocess
@@ -16,14 +18,70 @@ class AgentJobTest(unittest.TestCase):
             path = Path(tmp) / "completed"
             for code, out in [(1, "R8Q_CODEX_TOOL_OK"), (0, ""), (0, "only started")]:
                 run.return_value = subprocess.CompletedProcess([], code, out, "private stderr")
-                with self.assertRaisesRegex(RuntimeError, "tool loop"):
+                with redirect_stdout(io.StringIO()) as messages, self.assertRaisesRegex(RuntimeError, "tool loop"):
                     job["run_once"](path)
+                self.assertEqual(messages.getvalue(), "R8Q_AGENT_ERROR unknown\n")
                 self.assertFalse(path.exists())
             run.return_value = subprocess.CompletedProcess([], 0, "R8Q_CODEX_TOOL_OK\n", "")
             self.assertEqual(job["run_once"](path), 1)
             self.assertEqual(job["run_once"](path), 2)
             self.assertEqual(path.read_text(), "2\n")
             self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_reject_a_damaged_or_redirected_counter_before_starting_a_tool(self):
+        job = runpy.run_path(str(GUEST / "agent-job"))
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            counter = Path(tmp) / "completed"
+            for data in (b"", b"\xff", b"0\n", b"-4\n", b"42", b"+8\n", b"6\n3\n", b"1" * 4096, b"private"):
+                counter.write_bytes(data)
+                with redirect_stdout(io.StringIO()) as out, self.assertRaisesRegex(RuntimeError, "checkpoint"):
+                    job["run_once"](counter)
+                self.assertEqual(out.getvalue(), "R8Q_AGENT_ERROR checkpoint\n")
+                self.assertEqual(counter.read_bytes(), data)
+            counter.write_bytes(b"5\n")
+            link = Path(tmp) / "redirect"
+            link.symlink_to(counter)
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "checkpoint"):
+                job["run_once"](link)
+            run.assert_not_called()
+
+    def test_tool_launch_errors_only_publish_a_fixed_reason_and_preserve_progress(self):
+        job = runpy.run_path(str(GUEST / "agent-job"))
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            counter = Path(tmp) / "completed"
+            counter.write_bytes(b"6\n")
+            for failure, label in [(subprocess.TimeoutExpired("private", 360, stderr=b"private"), "timeout"),
+                                   (FileNotFoundError("private"), "missing"), (PermissionError("private"), "permission"),
+                                   (OSError("private"), "launch")]:
+                run.side_effect = failure
+                with redirect_stdout(io.StringIO()) as out, self.assertRaises(RuntimeError) as raised:
+                    job["run_once"](counter)
+                self.assertEqual(out.getvalue(), f"R8Q_AGENT_ERROR {label}\n")
+                self.assertNotIn("private", str(raised.exception))
+                self.assertTrue(raised.exception.__suppress_context__)
+                self.assertEqual(counter.read_bytes(), b"6\n")
+
+    def test_failed_flush_preserves_the_old_count_and_retry_ignores_stale_link(self):
+        job = runpy.run_path(str(GUEST / "agent-job"))
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as run:
+            counter = Path(tmp) / "completed"
+            counter.write_bytes(b"6\n")
+            decoy = Path(tmp) / "other"
+            decoy.write_text("unchanged")
+            stale = counter.with_suffix(".tmp")
+            stale.symlink_to(decoy)
+            run.return_value = subprocess.CompletedProcess([], 0, "R8Q_CODEX_TOOL_OK\n", "")
+            with patch("os.fsync", side_effect=OSError(28, "No space left on device")):
+                with redirect_stdout(io.StringIO()) as out, self.assertRaisesRegex(RuntimeError, "checkpoint"):
+                    job["run_once"](counter)
+                self.assertEqual(out.getvalue(), "R8Q_AGENT_ERROR checkpoint\n")
+            self.assertEqual(counter.read_bytes(), b"6\n")
+            self.assertEqual(set(Path(tmp).iterdir()), {counter, decoy, stale})
+            self.assertEqual(job["run_once"](counter), 7)
+            self.assertEqual(counter.read_bytes(), b"7\n")
+            self.assertTrue(stale.is_symlink())
+            self.assertEqual(decoy.read_text(), "unchanged")
+            self.assertEqual(run.call_count, 2)
 
     def test_classify_sandbox_failure_without_returning_cli_output(self):
         classify = runpy.run_path(str(GUEST / "agent-job"))["cause"]

@@ -15,7 +15,7 @@ import vm
 def exercise(directory, mode):
     if mode == "watchdog":
         command = "/etc/r8q/jobs/watchdog check"
-        markers = ["R8Q_WATCHDOG_RECOVERED", "R8Q_RESTART_LIMIT"]
+        markers = ["R8Q_WATCHDOG_RECOVERED", "R8Q_SPACE_RECOVERED", "R8Q_RESTART_LIMIT"]
     elif mode == "python":
         command = "python3 -I /opt/r8q-python/python-check install"
         markers = ["R8Q_PIP_OK", "R8Q_PYTHON_EXTENSIONS_OK", "R8Q_API_REQUESTS_OK", "R8Q_API_RESTART_OK"]

@@ -2,8 +2,11 @@
 """Exercise the offline CLI as a non-root, supervised job in the clients VM."""
 import os
 from pathlib import Path
+import re
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -23,25 +26,69 @@ def cause(message):
     return "unknown"
 
 
-def run_once(counter):
-    previous = int(counter.read_text()) if counter.exists() else 0
-    result = subprocess.run(["/usr/local/libexec/r8q-lab-codex"], stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=360)
-    if result.returncode or result.stdout.strip() != "R8Q_CODEX_TOOL_OK":
-        print("R8Q_AGENT_ERROR " + cause(result.stderr), flush=True)
-        raise RuntimeError("Unverified Codex tool loop")
-    count = previous + 1
-    tmp = counter.with_suffix(".tmp")
-    with tmp.open("w") as output:
-        output.write(f"{count}\n")
-        output.flush()
-        os.fsync(output.fileno())
-    tmp.replace(counter)
+def stop(reason):
+    print("R8Q_AGENT_ERROR " + reason, flush=True)
+    raise RuntimeError("Agent failure: " + reason) from None
+
+
+def previous_count(counter):
+    try:
+        fd = os.open(counter, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return 0
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            stop("checkpoint")
+        data = os.read(fd, 32)
+    finally:
+        os.close(fd)
+    if not re.fullmatch(rb"[1-9][0-9]{0,18}\n", data):
+        stop("checkpoint")
+    return int(data)
+
+
+def persist(counter, count):
+    # A fixed .tmp path could already be a link or a partial write.
+    with tempfile.NamedTemporaryFile(mode="w", dir=counter.parent, delete=False) as output:
+        tmp = Path(output.name)
+        try:
+            output.write(f"{count}\n")
+            output.flush()
+            os.fsync(output.fileno())
+            tmp.replace(counter)
+        finally:
+            tmp.unlink(missing_ok=True)
     directory = os.open(counter.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(directory)
     finally:
         os.close(directory)
+
+
+def run_once(counter):
+    try:
+        previous = previous_count(counter)
+    except OSError:
+        stop("checkpoint")
+    try:
+        result = subprocess.run(["/usr/local/libexec/r8q-lab-codex"], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, errors="replace", timeout=360)
+    except subprocess.TimeoutExpired:
+        stop("timeout")
+    except FileNotFoundError:
+        stop("missing")
+    except PermissionError:
+        stop("permission")
+    except OSError:
+        stop("launch")
+    if result.returncode or result.stdout.strip() != "R8Q_CODEX_TOOL_OK":
+        print("R8Q_AGENT_ERROR " + cause(result.stderr), flush=True)
+        raise RuntimeError("Unverified Codex tool loop")
+    count = previous + 1
+    try:
+        persist(counter, count)
+    except OSError:
+        stop("checkpoint")
     return count
 
 

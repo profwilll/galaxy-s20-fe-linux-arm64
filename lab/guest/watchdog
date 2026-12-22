@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Run and verify two isolated systemd fault fixtures in the watchdog guest."""
+import errno
 import json
 import os
 from pathlib import Path
@@ -7,7 +8,48 @@ import runpy
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+
+
+def quota_volume():
+    path = Path("/run/r8q-quota")
+    mounts = [line.split()[1:3] for line in Path("/proc/self/mounts").read_text().splitlines()]
+    if [row for row in mounts if row and row[0] == str(path)] != [[str(path), "tmpfs"]]:
+        raise ValueError("Missing private tmpfs")
+    info = os.statvfs(path)
+    if info.f_blocks * info.f_frsize != 1 << 20:
+        raise ValueError("Unexpected test quota")
+    return path
+
+
+def pressure(job):
+    # Only exercise a shadow counter. Leave the service's real state directory alone.
+    volume = quota_volume()
+    with tempfile.TemporaryDirectory(dir=volume) as tmp:
+        counter = Path(tmp) / "completed"
+        job["persist"](counter, 1)
+        info = os.statvfs(volume)
+        available = info.f_bavail * info.f_frsize
+        if not 0 < available <= 1 << 20:
+            raise ValueError("No space for test data")
+        with tempfile.TemporaryFile(dir=tmp) as filler:
+            os.posix_fallocate(filler.fileno(), 0, available)
+            if os.statvfs(volume).f_bavail:
+                raise ValueError("Did not reach the private quota")
+            try:
+                job["persist"](counter, 2)
+            except OSError as error:
+                if error.errno != errno.ENOSPC:
+                    raise
+            else:
+                raise ValueError("Expected ENOSPC")
+            if job["previous_count"](counter) != 1 or list(Path(tmp).iterdir()) != [counter]:
+                raise ValueError("A partial write damaged the last checkpoint")
+        job["persist"](counter, 2)
+        if job["previous_count"](counter) != 2:
+            raise ValueError("Checkpoint retry failed")
+    print("R8Q_SPACE_RECOVERED", flush=True)
 
 
 def exercise():
@@ -19,11 +61,13 @@ def exercise():
         raise ValueError("Incorrect watchdog interval")
     if int(os.environ.pop("WATCHDOG_PID", str(os.getpid()))) != os.getpid():
         raise ValueError("Wrong watchdog process")
-    run = runpy.run_path("/usr/local/libexec/r8q-lab-job")["run_once"]
-    count = run(Path("completed"))
+    job = runpy.run_path("/usr/local/libexec/r8q-lab-job")
+    count = job["run_once"](Path("completed"))
     if count not in (1, 2):
         raise ValueError("Unexpected agent execution")
     print(f"R8Q_COMMIT {count}", flush=True)
+    if count == 2:
+        pressure(job)
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
         channel.connect(address)
         channel.send(b"READY=1\nWATCHDOG=1")
@@ -54,11 +98,12 @@ def validate(state, journal):
         pid = row.get("_PID")
         if pid == "1" and row.get("UNIT_RESULT") == "watchdog":
             events.append((pid, "timeout"))
-        elif str(row.get("MESSAGE", "")).startswith(("R8Q_COMMIT", "R8Q_LIVE")):
+        elif str(row.get("MESSAGE", "")).startswith(("R8Q_COMMIT", "R8Q_SPACE_RECOVERED", "R8Q_LIVE")):
             events.append((pid, row["MESSAGE"]))
     if (not events or not events[0][0] or events[0][0] in ("1", active) or int(active) <= 1
             or events != [(events[0][0], "R8Q_COMMIT 1"), ("1", "timeout"),
-                          (active, "R8Q_COMMIT 2"), (active, "R8Q_LIVE")]):
+                          (active, "R8Q_COMMIT 2"), (active, "R8Q_SPACE_RECOVERED"),
+                          (active, "R8Q_LIVE")]):
         raise ValueError("Missing timeout or inconsistent checkpoint sequence")
 
 
@@ -102,7 +147,7 @@ def check():
         if any(event.get("MESSAGE") == "R8Q_LIVE" for event in events):
             validate(status, events)
             validate_burst(*inspect("burst"))
-            print("R8Q_WATCHDOG_RECOVERED\nR8Q_RESTART_LIMIT")
+            print("R8Q_WATCHDOG_RECOVERED\nR8Q_SPACE_RECOVERED\nR8Q_RESTART_LIMIT")
             return
         time.sleep(6)
     raise TimeoutError("No stable restarted process")
