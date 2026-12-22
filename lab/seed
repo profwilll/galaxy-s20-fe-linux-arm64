@@ -1,0 +1,26 @@
+#!/bin/sh
+# One-shot VM-only profile import. The source disk is mounted read-only.
+set -eu
+[ "$$" -eq 1 ] && [ -x /r8q/busybox ] || exit 1
+bb=/r8q/busybox
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C
+finish() {
+    code=$?
+    trap - EXIT
+    if [ "$code" -ne 0 ]; then echo "R8Q_SEED_FAILED $code"; fi
+    "$bb" sync
+    "$bb" umount /mnt || true
+    "$bb" mount -t ext4 -o remount,ro /dev/vda / || true
+    "$bb" poweroff -f
+}
+trap finish EXIT
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+grep -qw r8q.seed /proc/cmdline
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+[ -f /r8q/base.packages ]
+for _ in 1 2 3 4 5; do [ ! -b /dev/vdb ] || break; sleep 1; done
+mount -t ext4 -o ro,nosuid,nodev /dev/vdb /mnt
+[ -f /mnt/r8q-lab-profile ]
+/bin/sh /mnt/install
+echo R8Q_SEED_OK

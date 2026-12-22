@@ -1,0 +1,13 @@
+{
+  "name": "r8q-guest-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Linux ARM64 command line clients, no credentials",
+  "dependencies": {
+    "@github/copilot": "1.0.92",
+    "@openai/codex": "0.179.0"
+  },
+  "optionalDependencies": {
+    "@vercel/vc-native-linux-arm64": "69.7.0"
+  }
+}

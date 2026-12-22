@@ -1,0 +1,23 @@
+#!/bin/bash
+# Isolate Debian first-stage unpacking in a disposable container with no host mounts.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .local/sources
+dest=.local/sources/debian-arm64.tar
+if [[ -f $dest ]]; then
+    tests/bootstrap.sh "$dest"
+    exit 0
+fi
+tmp=$(mktemp .local/sources/debian.XXXXXXXX)
+trap 'rm -f "$tmp"' EXIT
+packages=$(paste -sd, lab/packages)
+docker run --rm --pull never --cpus 1 --memory 1g --pids-limit 128 \
+    --security-opt no-new-privileges r8q-lab:trixie sh -euc '
+    debootstrap --arch=arm64 --foreign --variant=minbase --force-check-sig \
+        --include="$1" trixie /target https://snapshot.debian.org/archive/debian/20261220T000000Z/ >&2
+    cd /target
+    tar --sort=name --numeric-owner --exclude=./dev/* --exclude=./etc/resolv.conf --exclude=./etc/hostname -cf - .
+' bootstrap "$packages" > "$tmp"
+tests/bootstrap.sh "$tmp"
+mv "$tmp" "$dest"

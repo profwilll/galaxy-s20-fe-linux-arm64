@@ -1,0 +1,93 @@
+# Debian ARM64 virtual lab
+
+The supported installation target for this stage is an isolated **QEMU virt**
+machine. It has emulated Cortex-A76 CPUs, VirtIO devices, a PL011 serial
+console and no Samsung peripherals. Test the same raw Linux Image with QEMU's
+own device tree. Do not supply the handset DTB to QEMU.
+
+## Build and test sequence
+
+Use [the build prerequisites](build.md). Start in a clean checkout with about
+15 GiB of free disk, 4 GiB of available RAM and time for TCG emulation.
+Do not run overlapping lab targets in one checkout.
+
+```sh
+make builder
+make test lint
+make kernel
+make early
+make rootfs
+make vm
+# Optional ARM64 tools. The host needs Node.js 22 and npm 10.
+make vm-clients MINUTES=30
+```
+
+The commands run locally. No target requires ADB. Kernel and rootfs steps are
+explicit because both are expensive. The last two commands reuse the outputs.
+A failed run exits nonzero. Look for `R8Q_EARLY_OK`, `R8Q_BOOTSTRAP_OK`,
+`R8Q_SEED_OK` and finally `R8Q_VM_ACCEPTED` in the respective stages.
+
+1. [debootstrap](https://manpages.debian.org/trixie/debootstrap/debootstrap.8.en.html)
+   resolves a minbase plus the [package list](../lab/packages) using a
+   [dated snapshot](https://snapshot.debian.org/archive/debian/20261220T000000Z/).
+   A disposable Docker container unpacks the signed ARM64 archive. The host
+   verifies each cached package against the [manifest](../lab/debian.sha256).
+   The initial tar is trusted local build state. Do not import a third-party cache.
+2. Fakeroot and mke2fs populate a sparse **file**. No loop device, host mount,
+   host package install or binfmt registration is needed. QEMU runs Debian's
+   second stage offline as ARM64. The resulting base has a locked root,
+   no SSH host keys and an empty machine ID. It is an intermediate artifact.
+3. A disposable copy receives a profile from a read-only virtual disk. The
+   installer requires QEMU markers. It provisions one non-root user with a
+   temporary SSH public key, creates a unique host key and enables the units.
+   [Node](https://nodejs.org/dist/v22.23.3/) and
+   [Tailscale](https://pkgs.tailscale.com/stable/) are pinned with SHA-256.
+   The optional profile installs development clients as described in the
+   [migration notes](hub.md). npm lifecycle hooks are disabled.
+4. The test pins the guest host key offline, then uses OpenSSH from inside an
+   unprivileged, network-isolated container. QEMU forwards only its loopback
+   port 2222. No host port is published. Tailscale must remain at
+   `NeedsLogin`. Tests never join a tailnet or contact an AI service.
+5. The first boot checks authentication and tooling. A deliberately failed
+   non-root job must recover. A warm restart and a separate cold launch on
+   the same virtual disk must preserve Git history, journal entries and job
+   state. `MINUTES` adds one health and progress check per minute after the
+   cold launch. A prolonged run measures progress under emulation only.
+
+## Logs and reproducibility
+
+Inspect `.local/work/{early,second-stage,seed,vm-warm,vm-cold}.log` locally,
+alongside `debian.packages`, `kernel/builder.packages` and the hashes. Logs
+can contain unique device and network details. Never publish them unreviewed.
+Temporary VM disks and client keys are removed at the end of the test. A
+forced host shutdown can leave files in the private working directory.
+
+The build pins major inputs and captures manifests. Filesystem UUIDs, keys,
+metadata and package post-install state vary. This snapshot is for isolated
+testing. Apply and validate current security updates before connecting a
+future machine. Never reuse lab identities or flash a virtual disk.
+
+## Service behavior
+
+- [SSH](https://manpages.debian.org/trixie/openssh-server/sshd_config.5.en.html)
+  accepts a public key for `operator` only. The account can inspect logs.
+  There is no default password, root login or automatic SSH-agent forwarding.
+- `r8q-job@NAME.service` starts a root-owned executable in `/etc/r8q/jobs/NAME`
+  as a [dynamic user](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html).
+  Jobs get a private persistent directory and capped resources. The template
+  is disabled until explicitly instantiated. The lab's canary exits once on
+  each new boot, then writes checkpoints. Exhausting the retry budget needs
+  operator attention. Keep credentials outside unit files, Git and the journal.
+- `r8q-health.timer` samples once per minute. The persistent journal has a
+  64 MiB target and seven-day retention. The
+  [pstore policy](https://manpages.debian.org/trixie/systemd/pstore.conf.5.en.html)
+  requests external archiving and preserves original records during bring-up.
+  Check `journalctl -b -1`, `journalctl -k`, `/sys/fs/pstore` and
+  `/var/lib/systemd/pstore`. Protect exports as private crash data.
+- The lab uses DHCP over VirtIO. The Wi-Fi networkd match needs working
+  board power, firmware, interface naming and a separately provisioned,
+  root-only wpa_supplicant profile. USB addressing requires a configured
+  gadget. Neither networkd file enables the corresponding hardware.
+- Do not copy lab-only units, the canary, test operator, virtual fstab,
+  package masks or shutdown trigger to a physical server. The files in
+  `config/` are candidates for review. Nothing is installed on the host.

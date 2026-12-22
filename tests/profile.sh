@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+root=${1:?staged root}
+for file in usr/local/bin/{node,r8q-health} usr/{bin/tailscale,sbin/tailscaled}; do
+    file -b "$root/$file" | grep -q 'ARM aarch64'
+done
+test -x "$root/etc/r8q/jobs/canary"
+test -f "$root/etc/ssh/sshd_config.d/00-r8q.conf"
+if [[ -e $root/opt/clients ]]; then
+    for file in usr/local/bin/{supabase,ai-memory} opt/clients/node_modules/@vercel/vc-native-linux-arm64/bin/vercel; do
+        file -b "$root/$file" | grep -q 'ARM aarch64'
+    done
+    for file in codex copilot vercel; do test -L "$root/usr/local/bin/$file"; done
+fi
+if find "$root" \( -name 'ssh_host_*' -o -name '.env' -o -name '*.pem' -o -name 'auth.json' \) -print -quit | grep -q .; then
+    echo 'Unexpected private file in guest profile' >&2
+    exit 1
+fi
+echo 'Profile executables and identity exclusions verified'

@@ -1,0 +1,35 @@
+#!/usr/bin/python3
+"""Offline workload to prove restart, non-root execution and persistent state."""
+import json
+import os
+from pathlib import Path
+import time
+
+if os.geteuid() == 0:
+    raise SystemExit("Refusing to run the test workload as root")
+boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+checkpoint = Path("checkpoint.json")
+state = json.loads(checkpoint.read_text()) if checkpoint.exists() else {"runs": 0}
+
+
+def save():
+    tmp = Path("next.json")
+    with tmp.open("w") as target:
+        json.dump(state, target)
+        target.flush()
+        os.fsync(target.fileno())
+    tmp.replace(checkpoint)
+
+
+if state.get("boot") != boot:
+    state["boot"] = boot
+    save()
+    print("R8Q_EXPECTED_FAILURE", flush=True)
+    raise SystemExit(75)
+
+while True:
+    state["runs"] += 1
+    state["result"] = sum(i * i for i in range(10001))
+    save()
+    print(f'R8Q_JOB_OK runs={state["runs"]} result={state["result"]}', flush=True)
+    time.sleep(30)

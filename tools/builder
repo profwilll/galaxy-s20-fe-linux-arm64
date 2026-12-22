@@ -2,7 +2,14 @@
 # Run an offline, unprivileged build. Do not expose $HOME, ADB, Docker or host devices.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+umask 077
 mkdir -p .local/work .local/sources
+# OpenSSH needs a resolvable local UID. Never bind the workstation account database.
+accounts=$(mktemp -d .local/identity.XXXXXXXX)
+trap 'rm -rf -- "$accounts"' EXIT
+printf 'root:x:0:0:root:/root:/bin/sh\nlab:x:%s:%s:lab:/tmp:/bin/bash\n' \
+    "$(id -u)" "$(id -g)" > "$accounts/passwd"
+printf 'root:x:0:\nlab:x:%s:\n' "$(id -g)" > "$accounts/group"
 options=(--rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges
          --user "$(id -u):$(id -g)" --read-only --tmpfs "/tmp:rw,nosuid,nodev,exec,size=512m"
          --cpus "${LAB_CPUS:-2}" --memory "${LAB_MEMORY:-2400m}" --pids-limit 512
@@ -11,5 +18,6 @@ for tree in kernel tools tests src config lab; do
     [[ -d $tree ]] || continue
     options+=(-v "$PWD/$tree:/repo/$tree:ro")
 done
-exec docker run "${options[@]}" -v "$PWD/.local/sources:/sources:ro" \
+docker run "${options[@]}" -v "$PWD/$accounts/passwd:/etc/passwd:ro" \
+    -v "$PWD/$accounts/group:/etc/group:ro" -v "$PWD/.local/sources:/sources:ro" \
     -v "$PWD/.local/work:/work:rw" r8q-lab:trixie "$@"

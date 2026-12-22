@@ -1,0 +1,38 @@
+#!/bin/sh
+# Temporary PID 1 in the ARM64 VM. The builder never chroots on the host.
+set -eu
+[ "$$" -eq 1 ] && [ -x /r8q/busybox ] || exit 1
+bb=/r8q/busybox
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C DEBIAN_FRONTEND=noninteractive
+finish() {
+    code=$?
+    trap - EXIT
+    if [ "$code" -ne 0 ]; then
+        echo "R8Q_BOOTSTRAP_FAILED $code"
+        "$bb" tail -n 30 /debootstrap/debootstrap.log || true
+    fi
+    "$bb" sync
+    "$bb" mount -t ext4 -o remount,ro /dev/vda / || true
+    "$bb" poweroff -f
+}
+trap finish EXIT
+"$bb" mount -t proc proc /proc
+"$bb" grep -qw r8q.bootstrap /proc/cmdline
+[ -b /dev/vda ] && [ -x /debootstrap/debootstrap ] || exit 1
+echo R8Q_BOOTSTRAP_STARTED
+/debootstrap/debootstrap --second-stage
+[ -r /proc/mounts ] || "$bb" mount -t proc proc /proc
+[ "$(dpkg --print-architecture)" = arm64 ]
+[ -x /usr/lib/systemd/systemd ] && [ -x /usr/sbin/sshd ] || exit 1
+[ -z "$(dpkg --audit)" ]
+# No identities from the preparation VM in a reusable base.
+rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id /var/lib/systemd/random-seed
+: >/etc/machine-id
+ln -sf /etc/machine-id /var/lib/dbus/machine-id
+passwd -l root
+apt-get clean
+printf '%s\n' 'deb https://deb.debian.org/debian trixie main' \
+    'deb https://deb.debian.org/debian trixie-updates main' \
+    'deb https://deb.debian.org/debian-security trixie-security main' >/etc/apt/sources.list
+dpkg-query -W >/r8q/base.packages
+echo R8Q_BOOTSTRAP_OK

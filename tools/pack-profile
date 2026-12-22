@@ -1,0 +1,64 @@
+#!/bin/bash
+# Assemble an offline, identity-free server profile for the guest. Only its
+# one-time SSH public key is attached. Private keys live in container tmpfs.
+set -euo pipefail
+umask 022
+[[ -f /opt/r8q-builder.packages && -n ${FAKEROOTKEY:-} ]]
+key=${1:?lab public key}
+target=${2:?temporary output path}
+mode=${3:-base}
+[[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
+[[ $mode == base || $mode == clients ]]
+[[ $(wc -l < "$key") -eq 1 ]]
+grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
+dir=$(mktemp -d /work/seed.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+seed=$dir/seed
+root=$seed/overlay
+bin=$root/usr/local/bin
+units=$root/etc/systemd/system
+install -d "$bin" "$root/usr/bin" "$root/usr/sbin" "$root/etc/default" "$root/opt"
+cp -a /repo/config/etc "$root/"
+install -m 0644 "$key" "$seed/client.pub"
+install -m 0755 /repo/lab/guest/install "$seed/install"
+touch "$seed/r8q-lab-profile"
+install -m 0755 /work/r8q-health "$bin/"
+# The tool archives come only from the hash-checked local cache.
+cd /sources
+if [[ $mode == clients ]]; then
+    sha256sum -c /repo/lab/SHA256SUMS
+else
+    grep -E ' (tailscale_|node-)' /repo/lab/SHA256SUMS | sha256sum -c -
+fi
+tar -xJf node-v22.23.3-linux-arm64.tar.xz -C "$root/usr/local" --strip-components=1
+tar -xzf tailscale_1.104.5_arm64.tgz -C "$dir"
+ts=$dir/tailscale_1.104.5_arm64
+install -m 0755 "$ts/tailscale" "$root/usr/bin/"
+install -m 0755 "$ts/tailscaled" "$root/usr/sbin/"
+install -m 0644 "$ts/systemd/tailscaled.service" "$units/"
+printf 'PORT="41641"\nFLAGS="--no-logs-no-support"\n' > "$root/etc/default/tailscaled"
+# The following files are VM fixtures. They are intentionally separate from config/.
+install -m 0644 /repo/lab/guest/10-virtio.network "$root/etc/systemd/network/"
+install -m 0644 /repo/lab/guest/r8q-lab-end.* "$units/"
+install -Dm 0755 /repo/lab/guest/worker "$root/etc/r8q/jobs/canary"
+install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
+size=640M
+if [[ $mode == clients ]]; then
+    size=2G
+    /repo/tests/clients.sh /work/clients
+    install -d "$root/opt/clients/node_modules"
+    # Skip the optional musl build of Copilot. The guest uses glibc.
+    rsync -a --exclude=/@github/copilot-linuxmusl-arm64 --exclude=/.bin/copilot-linuxmusl-arm64 \
+        /work/clients/node_modules/ "$root/opt/clients/node_modules/"
+    ln -s /opt/clients/node_modules/.bin/codex "$bin/codex"
+    ln -s /opt/clients/node_modules/.bin/copilot "$bin/copilot"
+    ln -s /opt/clients/node_modules/@vercel/vc-native-linux-arm64/bin/vercel "$bin/vercel"
+    tar -xzf ai-memory-linux-aarch64.tar.gz -C "$bin" ./ai-memory
+    tar -xzf supabase_3.1.0_linux_arm64.tar.gz -C "$bin" supabase
+fi
+chown -hR 0:0 "$seed"
+chmod -R u=rwX,go=rX "$seed"
+/repo/tests/profile.sh "$root"
+mke2fs -q -t ext4 -L R8QLAB -m 0 -d "$seed" "$dir/profile.ext4" "$size"
+e2fsck -fn "$dir/profile.ext4"
+mv -T "$dir/profile.ext4" "$target"

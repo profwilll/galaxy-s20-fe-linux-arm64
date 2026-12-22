@@ -1,0 +1,12 @@
+#!/bin/bash
+# Work from the lockfile with no host npm profiles, hooks or repository tokens.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mkdir -p .local/work/npm-home .local/work/clients
+dir=$PWD/.local/work/clients
+cp lab/npm/package*.json "$dir"
+env -i PATH="$PATH" HOME="$PWD/.local/work/npm-home" npm ci \
+    --prefix="$dir" --os=linux --cpu=arm64 --libc=glibc --ignore-scripts \
+    --include=optional --no-audit --no-fund --fetch-retries=3
+tests/clients.sh "$dir"

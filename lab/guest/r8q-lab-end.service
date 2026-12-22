@@ -1,0 +1,7 @@
+[Unit]
+Description=End the lab run or perform one in-VM warm reboot
+ConditionKernelCommandLine=r8q.lab
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/r8q-lab-end

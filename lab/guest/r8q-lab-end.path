@@ -1,0 +1,9 @@
+[Unit]
+Description=Observe an end-of-test request inside the private QEMU guest
+ConditionKernelCommandLine=r8q.lab
+
+[Path]
+PathExists=/home/operator/finish-lab
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Executed under fakeroot inside the offline builder. No host mounts or loop devices.
+set -euo pipefail
+umask 022
+[[ -f /opt/r8q-builder.packages && -n ${FAKEROOTKEY:-} ]]
+python3 /repo/tools/verify-debian.py /sources/debian-arm64.tar
+dir=$(mktemp -d /work/foreign.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+root=$dir/root
+mkdir "$root"
+tar --same-owner --numeric-owner -xpf /sources/debian-arm64.tar -C "$root" \
+    --exclude=./proc --exclude=./etc/hostname --exclude=./etc/resolv.conf --exclude=./etc/hosts
+chmod 755 "$root"
+install -d -m 0555 "$root/proc"
+install -d -m 755 "$root/r8q"
+install -m 755 /bin/busybox /repo/lab/bootstrap /repo/lab/seed "$root/r8q/"
+echo r8q-lab >"$root/etc/hostname"
+printf '127.0.0.1 localhost\n127.0.1.1 r8q-lab\n::1 localhost ip6-localhost\n' >"$root/etc/hosts"
+: >"$root/etc/resolv.conf"
+mke2fs -q -t ext4 -L R8QBASE -m 2 -d "$root" "$dir/foreign.ext4" 5G
+/repo/tests/rootfs.sh "$dir/foreign.ext4"
+mv -T "$dir/foreign.ext4" /work/base-foreign.ext4

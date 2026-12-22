@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+grep -qw r8q.lab /proc/cmdline
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+rm -f /home/operator/finish-lab
+journalctl --sync
+if [ ! -e /r8q/rebooted ]; then
+    touch /r8q/rebooted
+    systemctl --no-block reboot
+else
+    systemctl --no-block poweroff
+fi
