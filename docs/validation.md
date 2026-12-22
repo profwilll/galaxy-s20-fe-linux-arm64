@@ -257,6 +257,44 @@ timer latency and `VFS: Mount too revealing` warnings. The CLI completed the
 file reads. This result alone cannot establish sandbox isolation, real model
 availability, phone power use or long-term reliability.
 
+### Second hour with resource accounting and a write-denial check
+
+The next experiment used the bounded TCG cache and a separate Debian
+installation. An initial attempt using a temporary home under the job's
+state directory saw a supervised agent restart. The operator's CLI still
+worked. Moving the ephemeral home back to the service's private temporary
+directory restored the expected behavior. The precise cause remains open.
+
+The repeat ran for 4,778 seconds including provisioning. The operator and
+supervised client both used real shell tools. The read-only test rejected
+an attempted workspace write, then read a fresh challenge. The local
+[client checks](lab.md#other-local-client-checks) passed for GitHub CLI
+preferences, Vercel telemetry preferences, Supabase initialization and
+migration creation, and an AI Memory write, read and search over loopback.
+This run predates the stricter check for zero migration bytes. That check
+was exercised separately. These tests used no production API.
+
+| Observation | Result |
+| --- | --- |
+| SSH ready on first, warm and cold starts | 134.3, 85.4 and 70.6 s |
+| Supervised completions on those boots | 1, 3 and 4 |
+| Canary checkpoints on those boots | 2, 17 and 19 |
+| Cold window | 61 observations in 3,609.8 s |
+| Window progress | 12 agent tasks and 120 canary checkpoints, ending at 16 and 139 |
+| Guest MemAvailable in the window | 1,309,192–1,359,616 KiB |
+| Cold-boot job cgroup peaks | 441,328 KiB and 33 tasks |
+| Window CPU usage and throttling | 488.478466 s used, 12.701379 s throttled |
+| Job memory high and max counter increments | Both zero |
+
+All five filesystem check passes completed, followed by `R8Q_VM_ACCEPTED`.
+The host container hit its 2,400 MiB memory limit during the run. Its
+`memory.events` showed 456 max events and zero OOM or OOM kills. These
+are separate from the job cgroup in the guest. The first launch logged
+a failed health service start. Later timer samples succeeded. The cause
+of the initial failure was not established. The console also reported
+the mount warning from the previous experiment. The new denial check
+covers one path and one operation. It cannot certify the sandbox.
+
 ## Restore test with two independent installations
 
 The [application recovery drill](lab.md#recovery-onto-a-second-installation)
@@ -370,6 +408,10 @@ A further 339-second run added a tmux pane to the combined test.
 through the recovered tunnel delivered input to the original process.
 The PID check passed with `R8Q_TMUX_RESUMED`, then the machine shut
 down and the disk check passed. No reconnect logic ran inside the pane.
+
+With the signed regulatory data added, the combined outage test passed
+again in 280 seconds. The negative and positive database checks preceded
+the SSH, Tailscale, canary and tmux evidence.
 
 ## What is still unproven
 
