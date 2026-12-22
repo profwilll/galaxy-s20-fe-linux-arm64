@@ -7,11 +7,13 @@ addr=${1:?expected server address}
 case "$addr" in
     192.168.77.2) flag=r8q.usb_test; dev=usb1 ;;
     100.64.0.1) flag=r8q.net_test; dev=tailscale0 ;;
-    192.168.79.2) flag=r8q.wifi_test; dev=wlan1 ;;
+    192.168.78.2) flag=r8q.wifi_test; dev=wlan1 ;;
     *) exit 1 ;;
 esac
 tr ' ' '\n' </proc/cmdline | grep -Fxq "$flag"
-if [ "$flag" = r8q.wifi_test ]; then
+managed=no
+if tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.wifi_test; then
+    managed=yes
     uname -r | grep -q -- '-r8q-wifi-lab$'
     systemctl is-active --quiet ssh.service
     [ -f /root/r8q-ap.conf ]
@@ -32,8 +34,11 @@ stop_server() {
 }
 trap stop_server EXIT
 ssh-keygen -q -t ed25519 -N '' -C lab -f "$dir/client"
+# sshd reads AuthorizedKeysFile as operator. The tunnel's caller uses umask 077.
+chmod 0644 "$dir/client.pub"
+[ "$(stat -c %a "$dir/client")" = 600 ] && [ "$(stat -c %a "$dir/client.pub")" = 644 ] || exit 1
 printf '%s %s\n' "$addr" "$(cat /etc/ssh/ssh_host_ed25519_key.pub)" >"$dir/known"
-if [ "$flag" != r8q.wifi_test ]; then
+if [ "$managed" = no ]; then
     /usr/sbin/sshd -D -e -o "ListenAddress=$addr" -o "AuthorizedKeysFile=$dir/client.pub" &
     pid=$!
     sleep 2

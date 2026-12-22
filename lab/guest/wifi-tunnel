@@ -1,0 +1,94 @@
+#!/bin/sh
+# A transient controller and observer for the systemd station on the emulated WLAN.
+# Child processes stay in the test unit's cgroup until the VM shuts down.
+set -eu
+umask 077
+grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
+uname -r | grep -q -- '-r8q-wifi-lab$'
+for flag in r8q.lab r8q.wifi_test r8q.net_test; do
+    tr ' ' '\n' </proc/cmdline | grep -Fxq "$flag"
+done
+[ -z "$(ip -4 route show default)" ] && [ -z "$(ip -6 route show default)" ] || exit 1
+systemctl is-active --quiet tailscaled.service
+d=/run/r8q-tunnel
+server=/run/tailscale/tailscaled.sock
+client=$d/observer.sock
+check_identity() {
+    timeout 30 tailscale --socket="$server" status --json >"$d/server.json" || return 1
+    timeout 30 tailscale --socket="$client" status --json >"$d/observer.json" || return 1
+    python3 - "$d" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+identities = []
+for name, address in (("server", "100.64.0.1"), ("observer", "100.64.0.2")):
+    state = json.loads((root / (name + ".json")).read_text())
+    peers = state.get("Peer") or {}
+    if (state["BackendState"] != "Running" or address not in state["TailscaleIPs"]
+            or len(peers) != 1 or not state["Self"].get("ID")):
+        sys.exit(1)
+    identities.append((state["Self"]["ID"], next(iter(peers.values()))["ID"]))
+if identities[0] != identities[1][::-1] or identities[0][0] == identities[1][0]:
+    sys.exit(1)
+snapshot = root / "identity"
+data = json.dumps(identities)
+if snapshot.exists():
+    sys.exit(int(snapshot.read_text() != data))
+snapshot.write_text(data)
+PY
+}
+progress() {
+    journalctl -b -u r8q-job@canary.service -o cat --no-pager |
+        sed -n 's/^R8Q_JOB_OK runs=\([0-9][0-9]*\) result=333383335000$/\1/p' | tail -1
+}
+case "$1" in
+    start)
+        mkdir -m 0700 "$d"
+        systemctl show --value -p MainPID tailscaled.service >"$d/pid"
+        ip -n observer route get 192.168.78.2 | grep -Fq ' dev wlan1 '
+        /usr/local/libexec/r8q-lab-control >"$d/control.log" 2>&1 &
+        ip netns exec observer tailscaled --statedir="$d/observer" --socket="$client" \
+            --port=41641 --no-logs-no-support >"$d/observer.log" 2>&1 &
+        for _ in $(seq 1 45); do
+            if [ -S "$client" ] && ss -ntl | grep -Fq '192.168.78.2:8080'; then break; fi
+            sleep 1
+        done
+        [ -S "$client" ]
+        ss -ntl | grep -Fq '192.168.78.2:8080'
+        for socket in "$server" "$client"; do
+            timeout 130 tailscale --socket="$socket" up --timeout=100s --accept-dns=false \
+                --login-server=http://192.168.78.2:8080 >"$d/up.log" 2>&1
+        done
+        ;;
+    down)
+        iw dev wlan0 link | grep -Fq 'Not connected'
+        if ip netns exec observer ping -q -n -c 1 -w 4 100.64.0.1 >/dev/null 2>&1; then exit 1; fi
+        initial=$(progress)
+        [ -n "$initial" ]
+        for _ in $(seq 1 20); do
+            sleep 3
+            if [ "$(progress)" -gt "$initial" ]; then break; fi
+        done
+        [ "$(progress)" -gt "$initial" ]
+        iw dev wlan0 link | grep -Fq 'Not connected'
+        exit 0
+        ;;
+    rejoin)
+        [ -s "$d/identity" ]
+        [ "$(systemctl show -p MainPID --value tailscaled.service)" = "$(cat "$d/pid")" ]
+        ;;
+    *) exit 1 ;;
+esac
+for _ in $(seq 1 25); do
+    if check_identity &&
+       ip route get 100.64.0.2 | grep -Fq ' dev tailscale0 ' &&
+       ip -n observer route get 100.64.0.1 | grep -Fq ' dev tailscale0 ' &&
+       ip netns exec observer ping -n -q -w 10 -c 2 100.64.0.1; then
+        /usr/local/libexec/r8q-lab-peer 100.64.0.1
+        exit 0
+    fi
+    sleep 2
+done
+exit 1

@@ -206,6 +206,23 @@ ARM performance monitor after the final success marker. QEMU powered down
 and the ext4 journal was clean. The early kernel also reported missing
 `regulatory.db`. No physical RF or regulatory operation is implied.
 
+### Combined Wi-Fi and Tailscale outage
+
+The first [combined run](lab.md#ssh-through-tailscale-across-a-wi-fi-outage)
+reached sshd through the tunnel, which refused the valid observer key.
+A private umask also restricted the **public** key to root. A reproducer
+confirmed 0600 for both key files with umask 077. The helper now sets
+the temporary public file to 0644 and requires 0600 for the private one.
+
+The repeat used the independently installed Debian disk and the pinned
+builder. It took 542 seconds from profile staging to the final ext4 check.
+The operator passed the RAM check over direct SSH and over Tailscale before
+and after the outage. During loss of both routes the non-root canary
+advanced. The station reassociated with the same process, the server daemon
+kept its PID and both Tailscale node IDs persisted without another login.
+The result was `R8Q_WIFI_TAILNET_ACCEPTED`. The wireless link, controller,
+relay, clients and addresses were entirely local to the VM.
+
 ## What is still unproven
 
 There has been no native phone boot, hardware charger or thermal-control

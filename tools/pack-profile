@@ -8,7 +8,7 @@ key=${1:?lab public key}
 target=${2:?temporary output path}
 mode=${3:-base}
 [[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
-[[ $mode == base || $mode == clients || $mode == usb || $mode == tailnet || $mode == wifi ]]
+[[ $mode == base || $mode == clients || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet ]]
 [[ $(wc -l < "$key") -eq 1 ]]
 grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
 dir=$(mktemp -d /work/seed.XXXXXXXX)
@@ -46,7 +46,12 @@ install -Dm 0755 /repo/lab/guest/check-state "$root/usr/local/libexec/r8q-lab-ch
 install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
 if [[ $mode == usb ]]; then
     install -m 0755 /repo/lab/guest/{usb-test,peer-ssh} "$seed/"
-elif [[ $mode == wifi ]]; then
+elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
+    if [[ $mode == wifi-tailnet ]]; then
+        file -b /work/go/control-arm64 | grep -q 'ARM aarch64'
+        install -Dm 0755 /work/go/control-arm64 "$root/usr/local/libexec/r8q-lab-control"
+        install -Dm 0755 /repo/lab/guest/wifi-tunnel "$root/usr/local/libexec/r8q-lab-tunnel"
+    fi
     install -m 0755 /repo/lab/guest/wifi-setup "$seed/"
     install -m 0644 /repo/lab/guest/r8q-lab-wifi.service "$units/"
     install -Dm 0755 /repo/lab/guest/wifi-test "$root/usr/local/libexec/r8q-lab-wifi"

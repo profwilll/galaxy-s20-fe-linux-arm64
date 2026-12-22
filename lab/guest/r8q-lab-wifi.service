@@ -1,12 +1,12 @@
 [Unit]
 Description=Exercise the emulated access point and the autonomous Wi-Fi station
 ConditionKernelCommandLine=r8q.wifi_test
-After=systemd-networkd.service wpa_supplicant@wlan0.service ssh.service
+After=systemd-networkd.service wpa_supplicant@wlan0.service ssh.service tailscaled.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/libexec/r8q-lab-wifi
-TimeoutStartSec=600
+TimeoutStartSec=1000
 StandardOutput=journal
 StandardError=journal+console
 

@@ -256,3 +256,34 @@ This validates software behavior under emulation. The Galaxy still needs
 radio power sequencing, the correct PCI device and board data, a regulatory
 database, physical range and interference tests, power management and
 reconnection tests with a real network. Do not deploy these test files.
+
+## SSH through Tailscale across a Wi-Fi outage
+
+With the base kernel, Wi-Fi kernel and Debian disk available, run
+`make vm-wifi-tailnet`. This uses the same Go build as
+[`make vm-tailnet`](#local-tailscale-transport-test). The additional
+[guest script](../lab/guest/wifi-tunnel) requires both transport flags, a
+QEMU board, the dedicated lab kernel, an active systemd Tailscale service
+and no default route. Keep this profile in QEMU.
+
+- The station obtains `192.168.78.2` by DHCP. A disposable controller and
+  relay run on that address. The observer is inside the access point's
+  network namespace. Its route to the controller has to use the simulated
+  WLAN. No virtual Ethernet pair is present.
+- The station's systemd service and the second daemon each use a fresh
+  identity. They enroll with the local controller once. The lab compares
+  their node IDs with the peer views, checks both routes over TUN and
+  requires a pinned OpenSSH command through the tunnel.
+- When the access point stops, the observer must lose access to both
+  addresses. The canary must complete another task while the station
+  remains disconnected. The observer then checks direct SSH and SSH
+  over Tailscale after automatic reassociation. The server's daemon PID
+  and the pair of node IDs must match the earlier observations.
+- The host checks marker order, shutdown and disk state. Expect
+  `R8Q_WIFI_TAILNET_ACCEPTED`. The disposable disk and lab identities
+  are discarded. The separate Wi-Fi profile covers the cold start.
+
+The test establishes a new SSH connection after reconnection. It does not
+measure session survival, public Internet routing, NAT traversal, mobile
+power saving, ACLs or real tailnet enrollment. The test controller must
+never be exposed to another network.

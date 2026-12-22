@@ -52,6 +52,25 @@ class TransportTest(unittest.TestCase):
                     once.side_effect = bad
                     acceptance.wifi(disk)
 
+    def test_tunnel_must_return_without_a_second_boot(self):
+        markers = ["R8Q_WIFI_SSH_OK", "R8Q_WIFI_TUNNEL_OK", "R8Q_WIFI_DOWN",
+                   "R8Q_WIFI_TUNNEL_DOWN", "R8Q_WIFI_JOB_ADVANCED", "R8Q_WIFI_REJOINED",
+                   "R8Q_WIFI_TUNNEL_RECOVERED", "R8Q_WIFI_DONE"]
+        with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
+              patch("builtins.print")):
+            once.return_value = "\n".join(markers)
+            disk = Path("/work/scratch.ext4")
+            acceptance.wifi(disk, tunnel=True)
+            check.assert_called_once_with(disk)
+            self.assertEqual(once.call_count, 1)
+            self.assertIn("r8q.net_test", once.call_args.args[1].split())
+            self.assertIn("r8q.wifi_test", once.call_args.args[1].split())
+            self.assertFalse(once.call_args.kwargs.get("ssh"))
+            for missing in markers:
+                once.return_value = "\n".join(line for line in markers if line != missing)
+                with self.subTest(missing=missing), self.assertRaises(RuntimeError):
+                    acceptance.wifi(disk, tunnel=True)
+
     def test_fixed_virtual_disk_addresses_and_read_only_seed(self):
         with patch.object(vm, "WORK", LAB):
             args = vm.command("r8q.seed", kernel=LAB / "vm.py",

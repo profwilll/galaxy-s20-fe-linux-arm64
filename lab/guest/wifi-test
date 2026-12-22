@@ -6,6 +6,10 @@ grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
 uname -r | grep -q -- '-r8q-wifi-lab$'
 ap=
 dhcp=
+tunnel=
+if tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.net_test; then
+    tunnel=/usr/local/libexec/r8q-lab-tunnel
+fi
 stage=prerequisites
 unit=wpa_supplicant@wlan0.service
 report() {
@@ -47,11 +51,11 @@ ip netns add observer
 ip -n observer link set lo up
 iw phy phy1 set netns name observer
 ip -n observer link set wlan1 up
-ip -n observer address add 192.168.79.1/30 dev wlan1
+ip -n observer address add 192.168.78.1/30 dev wlan1
 stage=dhcp
 cat >/run/udhcpd.conf <<EOF
-start 192.168.79.2
-end 192.168.79.2
+start 192.168.78.2
+end 192.168.78.2
 max_leases 1
 interface wlan1
 option subnet 255.255.255.252
@@ -76,7 +80,7 @@ connect() {
     for _ in $(seq 1 90); do
         kill -0 "$ap"
         kill -0 "$dhcp"
-        if ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.79.2/30 '; then
+        if ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.78.2/30 '; then
             if wpa_cli -i wlan0 status | grep -Fxq wpa_state=COMPLETED; then break; fi
         fi
         sleep 1
@@ -87,12 +91,12 @@ connect() {
         echo "$state" | grep -Fxq "$flag"
     done
     stage=address
-    ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.79.2/30 '
+    ip -4 -o address show dev wlan0 dynamic | grep -Fq ' 192.168.78.2/30 '
     stage='link'
-    reply=$(ip netns exec observer ping -q -n -w 20 -c 3 192.168.79.2)
+    reply=$(ip netns exec observer ping -q -n -w 20 -c 3 192.168.78.2)
     echo "$reply" | grep -F '3 packets transmitted, 3 received' >/dev/console
     stage=ssh
-    /usr/local/libexec/r8q-lab-peer 192.168.79.2
+    /usr/local/libexec/r8q-lab-peer 192.168.78.2
 }
 connect
 report R8Q_WIFI_SSH_OK
@@ -101,6 +105,11 @@ if [ -e /r8q/wifi-seen ]; then
     journalctl -b -1 -u r8q-lab-wifi.service -o cat --no-pager | grep -Fxq R8Q_WIFI_REJOINED
     report R8Q_WIFI_COLD_OK
 else
+    if [ -n "$tunnel" ]; then
+        stage="tunnel-start"
+        "$tunnel" start
+        report R8Q_WIFI_TUNNEL_OK
+    fi
     stage=outage
     kill "$ap"
     wait "$ap" || true
@@ -110,10 +119,23 @@ else
         sleep 1
     done
     iw dev wlan0 link | grep -Fq 'Not connected'
-    if ip netns exec observer ping -n -w 3 -c 1 192.168.79.2 >/dev/null 2>&1; then exit 1; fi
+    if ip netns exec observer ping -n -w 3 -c 1 192.168.78.2 >/dev/null 2>&1; then exit 1; fi
     report R8Q_WIFI_DOWN
+    if [ -n "$tunnel" ]; then
+        stage="tunnel-offline"
+        "$tunnel" down
+        report R8Q_WIFI_TUNNEL_DOWN
+        report R8Q_WIFI_JOB_ADVANCED
+    fi
     connect
     report R8Q_WIFI_REJOINED
+    if [ -n "$tunnel" ]; then
+        stage="tunnel-rejoin"
+        "$tunnel" rejoin
+        report R8Q_WIFI_TUNNEL_RECOVERED
+    fi
     touch /r8q/wifi-seen
 fi
+stage=settle
+udevadm settle --timeout=90
 report R8Q_WIFI_DONE
