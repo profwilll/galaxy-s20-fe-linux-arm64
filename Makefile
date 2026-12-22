@@ -107,6 +107,15 @@ runtime-test provider-test: clients
 memory-map:
 	tools/builder sh -ec 'tests/headless.sh /work/kernel/sm8250-samsung-r8q-headless.dtb; tests/reference.sh /work/reference; python3 tests/test_memory_map.py; python3 tools/memory_map.py'
 
+.PHONY: check-board
+check-board: memory-map
+	tools/builder sh -ec 'tests/reference-negative.sh /work/reference; python3 tests/thermal.py /work/kernel/sm8250-samsung-r8q-headless.dtb; tests/thermal-negative.sh /work/kernel/sm8250-samsung-r8q-headless.dtb'
+	tools/builder python3 tests/dtbo.py
+	tools/builder python3 tests/boot.py
+	tools/builder python3 tests/stock_map.py
+	tools/builder python3 -m unittest discover -s tests -p 'test_stock*.py'
+	tools/builder python3 -m unittest discover -s tests -p test_inspect_pit.py
+
 .PHONY: verify-artifacts
 verify-artifacts:
 	tools/builder sh -ec 'cd /work; sha256sum --check --strict /repo/lab/reproduction.sha256'

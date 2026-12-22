@@ -111,6 +111,12 @@ Run `make reference-dt` to reproduce the
 [LineageOS EUR overlay comparison](research/lineage-dt.md). The cached inputs
 and all outputs remain separate from the mainline and headless DTBs.
 
+After `make dtb` (or `make kernel`) and `make reference-dt`, run
+`make check-board` for the offline verification suite. It uses the local
+compiled DTBs, tests corrupted scratch copies, checks CPU thermal references
+and exercises synthetic Android boot, DTBO, AP and CSC inputs. The overlay
+tests take several minutes. No phone or vendor archive is needed.
+
 ## Optional Android-side smoke test
 
 `make health` compiles a static ELF and runs the RAM check via QEMU user mode.

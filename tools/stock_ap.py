@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import struct
 import subprocess
 import sys
@@ -67,22 +66,12 @@ def load(path, sha, build, boot_kib, dtbo_kib):
             and path.name.endswith(".tar.md5")
             and set(re.findall(r"G78[0-9][A-Z0-9]", path.name.upper())) == {"G780G"},
             "unreviewed model or release")
-    require(re.fullmatch(r"[0-9a-f]{64}", sha), "invalid expected SHA-256")
     require(0 < boot_kib * 1024 <= stock_map.boot.MAX_IMAGE and
             0 < dtbo_kib * 1024 <= stock_map.dt.MAX_IMAGE, "invalid capacities")
-    require(path.is_file() and not path.is_symlink(), "regular AP file required")
-    with open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
-        before = os.fstat(f.fileno())
-        require(stat.S_ISREG(before.st_mode), "regular AP file required")
-        end, result = stock.digest(f)
-        require(result["sha256"] == sha and result["md5_matches"], "AP digest mismatch")
-        files = stock.entries(f, end, with_offsets=True)
+    with stock.checked_archive(path, sha) as (f, files):
         require(stock.AP_IMAGES.issubset(files), "incomplete AP")
         kernel = member(f, files["boot.img"], "boot.img", boot_kib * 1024)
         overlays = member(f, files["dtbo.img"], "dtbo.img", dtbo_kib * 1024)
-        after = os.fstat(f.fileno())
-        require((before.st_size, before.st_mtime_ns, before.st_ctime_ns) ==
-                (after.st_size, after.st_mtime_ns, after.st_ctime_ns), "changed AP package")
     return kernel, overlays
 
 

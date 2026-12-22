@@ -162,6 +162,44 @@ If a matching release is available, use the
 to review the selected DT and RAM reservations in an offline container.
 The comparison has no effect on the restore decision or the blocks above.
 
+### Read a CSC partition table without applying it
+
+The optional [PIT reader](../tools/inspect_pit.py) compares only the lengths
+of 12 named entries with one phone's private probe. Use an original, full
+`CSC_` archive, its previously recorded SHA-256 and a matching locked, green
+stock probe. The reader requires a single uncompressed PIT member. It has no
+USB, device or network interface. It reads the archive without unpacking it.
+Use the original CSC file path in `CSC_FILE` and its lowercase SHA-256 in
+`CSC_SHA256`. Keep the report private.
+
+```sh
+(
+    set -eu
+    umask 077
+    python3 tools/inspect_pit.py .local/device/before.json "${CSC_FILE:?}" \
+        --sha256 "${CSC_SHA256:?}" >.local/device/size-comparison.json
+)
+```
+
+The reader uses the 28-byte header and 132-byte entries described by
+[Heimdall libpit](https://github.com/LineageOS/android_external_heimdall/blob/a2cfdaa5ed3b95c2aa5cfcd754460109c14c37f2/libpit/source/libpit.h).
+Following [samloader-rs](https://github.com/topjohnwu/samloader-rs/blob/f7cc0e4020e0f1cab00f89e5a4375eebf6c57ed2/pit/src/lib.rs#L99-L138),
+the size hypothesis for device type 8 is
+[4,096 bytes per block](https://github.com/topjohnwu/samloader-rs/blob/f7cc0e4020e0f1cab00f89e5a4375eebf6c57ed2/pit/src/lib.rs#L201-L211).
+A zero count is unknown. The script compares boot, recovery, dtbo, metadata,
+cache, super, userdata, vbmeta, vbmeta_samsung, xbl, abl and modem. It refuses
+ambiguous target names. Ambiguities in other names, nonzero name padding
+and observed 256 or 512 byte opaque suffixes are reported as warnings. Other
+unsupported formats stop parsing. It never interprets the suffix as proof
+of a signature.
+
+Exit 2 means a mismatch, warning or unsupported input. Exit 0 means only
+that these 12 counts matched the hypothesis. The disposition **always
+remains stop**. This check cannot verify offsets, storage LUNs, geometry,
+all partition identities, dynamic sizes, release provenance, bootloader
+requirements or eligibility. Never copy, remove, repack or apply a PIT
+to resolve a discrepancy. See the [negative controls](validation.md#partition-capacity-checks).
+
 ## Choose the appropriate recovery path
 
 Every firmware update or write, unlock, wipe, partition change and relock

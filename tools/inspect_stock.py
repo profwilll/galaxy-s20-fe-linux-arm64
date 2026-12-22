@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Inventory local Samsung stock packages. Never extract, modify or send them."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -73,6 +74,25 @@ def entries(stream, end, *, with_offsets=False):
             raise ValueError("invalid member size")
         stream.seek(padded, os.SEEK_CUR)
     raise ValueError("too many headers")
+
+
+@contextmanager
+def checked_archive(path, sha):
+    """Hold one hashed, plain archive open while readers inspect bounded members."""
+    if not re.fullmatch(r"[0-9a-f]{64}", sha) or not path.is_file() or path.is_symlink():
+        raise ValueError("expected digest and a regular archive")
+    with open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+        before = os.fstat(f.fileno())
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError("regular file required")
+        end, result = digest(f)
+        if result["sha256"] != sha or not result["md5_matches"]:
+            raise ValueError("archive digest mismatch")
+        yield f, entries(f, end, with_offsets=True)
+        after = os.fstat(f.fileno())
+        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError("archive changed during inspection")
 
 
 def scan(path):

@@ -113,6 +113,23 @@ No extra file appeared beside it. The tests also reject mismatched digests,
 variant names, truncation, oversized members and concatenated frames. Real
 Samsung archive layout and bootloader fixups remain unverified.
 
+### Partition capacity checks
+
+The same 12 selected sizes were present in the original phone report and
+both reports after the physical mode checks. Synthetic CSC archives tested
+the [size comparison](recovery.md#read-a-csc-partition-table-without-applying-it),
+including a layout with all 12 sizes matching that still returned
+`disposition: stop`. Wrong model, non-green state, missing partition,
+ambiguous name, changed size and unknown block count were tested separately.
+
+The reader was also run directly on three upstream [PIT test fixtures](https://github.com/topjohnwu/samloader-rs/tree/f7cc0e4020e0f1cab00f89e5a4375eebf6c57ed2/test-data)
+for unrelated devices. A14M, M3 and Q7MQ yielded 57, 20 and 136 entries.
+All reported a 256 or 512 byte unparsed suffix. M3 exposed nonzero padding
+in four names. Q7MQ repeated three names outside the selected set. All
+three stopped with differences. These are negative controls only. No PIT
+from this Galaxy or from a verified G780G stock archive was available.
+No PIT file is distributed here.
+
 ## Diskless Linux 6.18.70 under QEMU
 
 The cross-compiled Image booted on QEMU virt. The virtual serial console
