@@ -1,0 +1,110 @@
+#!/usr/bin/python3
+"""Exercise local-only CLI features in a new, isolated home inside the ARM64 VM."""
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+
+ADDRESS = ("127.0.0.1", 49374)
+
+
+def allowed(uid, boot, board):
+    return uid != 0 and "r8q.lab" in boot.split() and b"linux,dummy-virt" in board.split(b"\0")
+
+
+def environment(home):
+    return {"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin",
+            "CI": "true", "LC_ALL": "C.UTF-8", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "true",
+            "AI_MEMORY_DATA_DIR": str(home / "data"), "VERCEL_TELEMETRY_DISABLED": "1"}
+
+
+def check_project(project):
+    settings = tomllib.loads((project / "config.toml").read_text())
+    if not settings.get("project_id") or not 0 < settings["db"]["port"] < 65536:
+        raise ValueError("Missing local project configuration")
+    files = list((project / "migrations").glob("*.sql"))
+    if (len(files) != 1 or not re.fullmatch(r"[0-9]{14}_r8q_probe\.sql", files[0].name)
+            or files[0].is_symlink() or not files[0].is_file() or files[0].stat().st_size):
+        raise ValueError("Expected exactly one empty local migration")
+
+
+def listening():
+    with socket.socket() as sock:
+        sock.settimeout(1)
+        return sock.connect_ex(ADDRESS) == 0
+
+
+def exercise(home):
+    project = home / "offline"
+    project.mkdir()
+    env = environment(home)
+    options = {"env": env, "cwd": project, "stdin": subprocess.DEVNULL}
+
+    def run(*args):
+        result = subprocess.run(args, **options, capture_output=True, text=True, timeout=240)
+        if result.returncode:
+            raise RuntimeError(f"{args[0]} {args[1]} failed with exit {result.returncode}")
+        return result.stdout + result.stderr
+
+    run("gh", "config", "set", "prompt", "disabled")
+    if run("gh", "config", "get", "prompt").strip() != "disabled":
+        raise RuntimeError("gh configuration was not retained")
+    print("R8Q_GH_CONFIG_OK", flush=True)
+
+    run("vercel", "telemetry", "disable")
+    if "telemetry status: disabled" not in run("vercel", "telemetry", "status").lower():
+        raise RuntimeError("Vercel did not confirm local telemetry opt-out")
+    print("R8Q_VERCEL_PREF_OK", flush=True)
+
+    run("supabase", "init")
+    run("supabase", "migration", "new", "r8q_probe")
+    check_project(project / "supabase")
+    print("R8Q_SUPABASE_PROJECT_OK", flush=True)
+
+    run("ai-memory", "init")
+    if listening():
+        raise RuntimeError("Expected an unused loopback port")
+    scope = ["--workspace", "sample", "--project", "offline"]
+    child = subprocess.Popen(["ai-memory", "serve", "--transport", "http", "--bind",
+                              f"{ADDRESS[0]}:{ADDRESS[1]}", "--no-watcher", *scope],
+                             **options, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 120
+        while not listening():
+            if child.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError("AI Memory did not start on loopback")
+            time.sleep(1)
+        token = "r8q" + secrets.token_hex(12)
+        page = "notes/arm64.md"
+        run("ai-memory", "write-page", *scope, "--path", page, "--title", "Offline ARM64", "--body", token)
+        if token not in run("ai-memory", "read-page", *scope, "--path", page):
+            raise RuntimeError("AI Memory did not retain the test page")
+        if page not in run("ai-memory", "search", *scope, token) or child.poll() is not None:
+            raise RuntimeError("AI Memory full-text search failed")
+    finally:
+        child.terminate()
+        try:
+            child.wait(30)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+    print("R8Q_AI_MEMORY_OK", flush=True)
+
+
+def main():
+    if not allowed(os.geteuid(), Path("/proc/cmdline").read_text(),
+                   Path("/sys/firmware/devicetree/base/compatible").read_bytes()):
+        sys.exit("Only available to a non-root operator in the offline lab VM")
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+        exercise(Path(tmp))
+
+
+if __name__ == "__main__":
+    main()

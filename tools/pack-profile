@@ -66,6 +66,7 @@ if [[ $mode == clients ]]; then
     size=2G
     install -m 0755 /repo/lab/guest/agent-job "$root/etc/r8q/jobs/offline"
     install -Dm 0755 /repo/lab/guest/codex-offline "$root/usr/local/libexec/r8q-lab-codex"
+    install -Dm 0755 /repo/lab/guest/clients-local "$root/usr/local/libexec/r8q-lab-clients"
     /repo/tests/clients.sh /work/clients
     install -d "$root/opt/clients/node_modules"
     # Skip the optional musl build of Copilot. The guest uses glibc.

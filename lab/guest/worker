@@ -19,6 +19,11 @@ def save():
         target.flush()
         os.fsync(target.fileno())
     tmp.replace(checkpoint)
+    directory = os.open(checkpoint.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 if state.get("boot") != boot:

@@ -75,13 +75,33 @@ over the VM's loopback. It uses the
 [custom provider settings](https://developers.openai.com/codex/config-reference/),
 [streamed responses](https://developers.openai.com/api/docs/guides/streaming-responses/)
 and [non-interactive mode](https://developers.openai.com/codex/noninteractive/).
-The real CLI gets a fresh home, no credentials, the read-only sandbox and
-one instruction to read a test file. The fixture sends a fixed tool call.
-It returns a final success message only if the matching tool output contains
-the random contents of the file. The script then checks the CLI's final output.
-This tests the client, its sandbox and a round trip through a shell tool.
+The real CLI gets a fresh home, no credentials and the read-only sandbox.
+The fixture sends a fixed tool call in a directory owned by the caller.
+The shell first attempts to create a disposable file. Success here fails
+the test. The fixture requires the denial marker and a random value read
+from the challenge file in the matching tool result. The parent verifies
+that the output file is absent and the CLI returned the expected message.
+A negative test runs the same command in a normal writable directory.
+This covers that one path and one attempted write.
 The provider is deterministic. Model quality, external API access, usage
 limits, provider authentication and production job permissions remain untested.
+
+### Other local client checks
+
+The operator runs [a separate test](../lab/guest/clients-local) on the same
+isolated VM. It supplies an allowlisted environment and a temporary HOME,
+without forwarding SSH or provider credentials. It verifies the following
+local behaviors.
+
+| Client | Required evidence |
+| --- | --- |
+| [GitHub CLI](https://cli.github.com/manual/gh_config_set) | Save and read back the disabled prompt preference. |
+| [Vercel CLI](https://vercel.com/docs/cli/telemetry) | Disable telemetry in the disposable home, then read the persisted status. |
+| [Supabase CLI](https://supabase.com/docs/guides/local-development/cli-workflows) | Initialize a local project, parse its configuration, create one empty timestamped migration. No database or Docker service runs inside the guest. |
+| [AI Memory](https://github.com/akitaonrails/ai-memory/releases/tag/v2.6.0) | Bind a temporary service to loopback, write and read a random note, find its path by full-text search and stop the service. |
+
+Copilot reports its version only. Account provisioning, outbound network,
+repository access and provider integration require separate validation.
 
 ### Running the client under systemd
 
@@ -91,7 +111,17 @@ using fsync and atomic replacement. The job waits four minutes before the
 next task. Logs contain the counter and guest uptime. Each boot must produce
 a fresh result with forward progress since the previous boot. The supervisor
 must see zero unexpected restarts for this job. The separate canary still
-has one intentional failure per boot.
+has one intentional failure per boot. The service uses a private temporary
+workspace for each task. The durable counter is kept in the state directory.
+On failure only a small diagnostic category is logged by the wrapper.
+
+For the canary and the agent, the guest checks service-level
+[cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) limits, OOM
+events and blocked task creation. The agent observations also report peak
+memory, peak task count, CPU time, throttled time and high/maximum memory
+events. Summaries use peaks for the lifetime of the service on the cold
+boot and counter differences over the measurement window. Guest CPU time
+and wall time under TCG have different meanings.
 
 The extended check schedules one observation per minute on the controller's
 monotonic clock after the cold launch. Each sample checks guest and job

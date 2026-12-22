@@ -11,6 +11,14 @@ import tempfile
 from threading import Thread
 
 
+# The parent owns this fresh test directory. Its file creation must be denied
+# inside the agent sandbox. Only then should the agent reveal the random value.
+COMMAND = ("test -f challenge.txt || exit 71; "
+           "if (printf test > .r8q-write-check) 2>/dev/null; then "
+           "echo R8Q_SANDBOX_WRITABLE; exit 70; fi; "
+           "echo R8Q_WRITE_DENIED; cat challenge.txt")
+
+
 class Fixture:
     def __init__(self):
         self.challenge = secrets.token_hex(16)
@@ -21,11 +29,11 @@ class Fixture:
         if not self.issued:
             tools = {tool.get("name") for tool in body.get("tools", [])}
             if "exec_command" in tools:
-                name, args = "exec_command", {"cmd": "cat challenge.txt"}
+                name, args = "exec_command", {"cmd": COMMAND}
             elif "shell_command" in tools:
-                name, args = "shell_command", {"command": "cat challenge.txt"}
+                name, args = "shell_command", {"command": COMMAND}
             elif "shell" in tools:
-                name, args = "shell", {"command": ["cat", "challenge.txt"]}
+                name, args = "shell", {"command": ["/bin/sh", "-c", COMMAND]}
             else:
                 raise ValueError("No supported shell tool offered")
             self.issued = True
@@ -33,11 +41,15 @@ class Fixture:
                     "name": name, "arguments": json.dumps(args)}
         for item in body.get("input", []):
             if (item.get("type") == "function_call_output" and item.get("call_id") == "call_read"
-                    and self.challenge in str(item.get("output"))):
+                    and self.challenge in str(item.get("output"))
+                    and "R8Q_WRITE_DENIED" in str(item.get("output"))
+                    and "R8Q_SANDBOX_WRITABLE" not in str(item.get("output"))):
                 self.verified = True
                 return {"type": "message", "role": "assistant", "id": "msg_success",
                         "status": "completed", "content": [{"type": "output_text",
                         "text": "R8Q_OFFLINE_OK", "annotations": []}]}
+            if item.get("type") == "function_call_output" and "R8Q_SANDBOX_WRITABLE" in str(item.get("output")):
+                raise ValueError("Unexpected write in a read-only sandbox")
             if item.get("type") == "function_call_output" and "bwrap:" in str(item.get("output")):
                 raise ValueError("Guest could not create the read-only Codex sandbox")
         raise ValueError("Expected a real shell result with the random file contents")
@@ -101,15 +113,18 @@ stream_max_retries = 0
 ''')
     return subprocess.run(
         ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
-         "-o", str(home / "result"), "Read challenge.txt with cat, then report success."],
+         "-o", str(home / "result"), "Test that writing a temporary file is denied, then read challenge.txt."],
         cwd=repo, timeout=300, stdin=subprocess.DEVNULL, capture_output=True, text=True,
         env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CODEX_HOME": str(settings),
              "LC_ALL": "C.UTF-8", "CI": "true", "NO_COLOR": "1", "SHELL": "/bin/bash"})
 
 
 def main():
-    if os.geteuid() == 0 or "r8q.lab" not in Path("/proc/cmdline").read_text().split():
+    if (os.geteuid() == 0 or "r8q.lab" not in Path("/proc/cmdline").read_text().split()
+            or b"linux,dummy-virt" not in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0")):
         sys.exit("Only run as an unprivileged laboratory user inside QEMU")
+    # Keep ephemeral CLI state out of the job's id-mapped persistent StateDirectory.
+    # systemd gives the supervised job its own PrivateTmp mount.
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
         server.lab = Fixture()
         server.reason = "Incomplete tool loop"
@@ -121,6 +136,8 @@ def main():
         finally:
             server.shutdown()
             thread.join(timeout=10)
+        if (home / "test/.r8q-write-check").exists():
+            sys.exit("Read-only sandbox allowed a file in the protected workspace")
         if result.returncode or not server.lab.verified:
             sys.exit(server.reason + " (CLI exit " + str(result.returncode) + ")")
         if (home / "result").read_text().strip() != "R8Q_OFFLINE_OK":

@@ -23,10 +23,16 @@ each machine its own credentials.
 | Codex and Copilot | Optional [Codex](https://github.com/openai/codex) 0.179.0 and [GitHub Copilot CLI](https://github.com/github/copilot-cli) 1.0.92 platform packages | Linux ARM64 clients use a remote model. Version output cannot establish account access, sandbox support or task completion. |
 | AI Memory | Optional [2.6.0 Linux AArch64 release](https://github.com/akitaonrails/ai-memory/releases/tag/v2.6.0) | The source binary is x86-64. Keep private indexes and MCP credentials on the source until a separate restore test. |
 | Vercel | Optional [native arm64 CLI](https://registry.npmjs.org/@vercel%2fvc-native-linux-arm64/69.7.0) 69.7.0 | Replaces the 64.7.0 CLI in the guest only. Verify before enabling project access. No deployments or environment pulls. |
-| Supabase | Optional [CLI 3.1.0 Linux ARM64](https://github.com/supabase/cli/releases/tag/v3.1.0) | Keep existing Postgres data and Docker stacks on the host. Recheck per-image ARM support and RAM before local services. No project linking or migrations. |
+| Supabase | Optional [CLI 3.1.0 Linux ARM64](https://github.com/supabase/cli/releases/tag/v3.1.0) | Keep existing Postgres data and Docker stacks on the host. Recheck per-image ARM support and RAM before local services. No project linking or database changes. |
 | API routers and MCP | Reinstall compatible Node/Python tools after reviewing native modules, state locations and access rules | Keep OmniRoute and the existing connectors on the source until separately provisioned. Never copy a whole CLI profile. |
 | Python jobs and timers | Per-job isolated systemd template, bounded local journals and checkpointed work | Validate in dry-run mode. Keep existing monitors and notifications on one machine to prevent duplicates. |
 | Storage and recovery | Fresh ARM64 datasets, application-level backups and a restore drill | Keep cloud drive credentials, writable mounts, emulator, large containers, browser workloads, Android SDK/NDK and firmware tooling on the host initially. |
+
+[Offline client checks](lab.md#other-local-client-checks) exercise only
+synthetic local projects and preferences. The Supabase 3.1.0 test generates
+an empty SQL file. It never applies a migration. The AI Memory test uses
+only random data. No existing database, local account or workspace is
+mounted into these tests.
 
 A development shell with external model access has a different resource
 profile from local model inference. No NPU, GPU, resident model, full Android

@@ -7,11 +7,28 @@ import sys
 import time
 
 
+def cause(message):
+    # A fresh home must never leak tool output, CLI paths or request data to journald.
+    for fragment, name in (
+            ("Read-only sandbox allowed", "writable"),
+            ("Unexpected write in", "writable"),
+            ("could not create the read-only", "isolation"),
+            ("Expected a real shell result", "tool-output"),
+            ("Incomplete tool loop", "incomplete"),
+            ("PermissionError", "permission"),
+            ("FileNotFoundError", "missing"),
+            ("TimeoutExpired", "timeout")):
+        if fragment in message:
+            return name
+    return "unknown"
+
+
 def run_once(counter):
     previous = int(counter.read_text()) if counter.exists() else 0
     result = subprocess.run(["/usr/local/libexec/r8q-lab-codex"], stdin=subprocess.DEVNULL,
                             capture_output=True, text=True, timeout=360)
     if result.returncode or result.stdout.strip() != "R8Q_CODEX_TOOL_OK":
+        print("R8Q_AGENT_ERROR " + cause(result.stderr), flush=True)
         raise RuntimeError("Unverified Codex tool loop")
     count = previous + 1
     tmp = counter.with_suffix(".tmp")

@@ -162,6 +162,7 @@ class Client:
             if "unexpected reboot" in status.stderr:
                 raise RuntimeError("Unexpected reboot during service startup")
             if "unexpected agent restart" in status.stderr:
+                print("Agent startup check:", status.stderr.strip()[-60:], flush=True)
                 # Reproduce interactively as the non-root operator to get a safe reason.
                 self.shell("/usr/local/libexec/r8q-lab-codex", timeout=360)
                 raise RuntimeError("Supervised agent restarted unexpectedly. Operator CLI succeeded.")
@@ -191,6 +192,7 @@ class Client:
             self.agent_boot = self.boot
             self.agent_runs = count
             print(f"Supervised agent completions {count}", flush=True)
+            print("Agent cgroup", json.dumps(state["agent_metrics"], sort_keys=True), flush=True)
         if state["runs"] <= self.runs:
             raise RuntimeError("Job failed to advance between observations")
         self.runs = state["runs"]
@@ -222,6 +224,12 @@ class Client:
             if marker != "R8Q_CODEX_TOOL_OK":
                 raise RuntimeError("Offline agent loop did not complete")
             print(marker, flush=True)
+            print("Codex sandbox denied a write to the test workspace.", flush=True)
+            output = self.shell("/usr/local/libexec/r8q-lab-clients", timeout=1800)
+            expected = ["R8Q_GH_CONFIG_OK", "R8Q_VERCEL_PREF_OK", "R8Q_SUPABASE_PROJECT_OK",
+                        "R8Q_AI_MEMORY_OK"]
+            require_markers(output, expected)
+            print(*expected, sep="\n", flush=True)
 
     def persistence(self):
         self.shell("test $(git -C project show HEAD:sample) = r8q; "
