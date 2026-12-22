@@ -43,5 +43,12 @@ if [ -x /etc/r8q/jobs/offline ]; then
 fi
 if [ -f /mnt/wifi-setup ]; then /bin/sh /mnt/wifi-setup; fi
 echo R8Q_PROFILE_SERVICES
-if [ -f /mnt/usb-test ]; then /bin/sh /mnt/usb-test; fi
+if [ -f /mnt/usb-test ]; then
+    /bin/sh /mnt/usb-test
+    # On the next VM launch, use the system SSH daemon and a disposable observer.
+    echo 'AuthorizedKeysFile /run/peer/client.pub' >/etc/ssh/sshd_config.d/10-r8q-usb-lab.conf
+    /usr/sbin/sshd -T | grep -Fxq 'authorizedkeysfile /run/peer/client.pub'
+    systemctl --root=/ enable r8q-lab-usb.service
+    [ "$(systemctl --root=/ is-enabled r8q-lab-usb.service)" = enabled ]
+fi
 if [ -f /mnt/tailnet-test ]; then /bin/sh /mnt/tailnet-test; fi

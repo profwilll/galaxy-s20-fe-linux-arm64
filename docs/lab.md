@@ -228,11 +228,28 @@ No physical USB device is attached or passed through.
   must pin its host key and complete a non-root memory check with temporary keys.
 - Stop the test server, detach the gadget, power down and check the filesystem.
 
-Expect `R8Q_USB_ACCEPTED` on success. Inspect `.local/work/usb-test.log` privately.
-The test uses manual interface setup. It cannot validate the SM8250 PHY,
-Type-C switching, charger policy, hardware identifiers, networkd matching
-or a real host driver. A physical implementation must choose appropriate USB
-identifiers and a reviewed power configuration before enabling the gadget.
+A [second boot under systemd](../lab/guest/usb-networkd) uses the same
+disposable disk with no profile disk and no VirtIO NIC. The observer alone
+configures an address manually. The server must receive its static address
+from [the USB networkd file](../config/etc/systemd/network/20-r8q-usb.network).
+The test checks the matching file with `networkctl`, three ping replies and
+a non-root SSH RAM check with host key pinning. A temporary lab override
+points the system SSH daemon at the observer's disposable public key.
+
+The test unbinds the controller, verifies that the observer loses the host
+interface and route, and rebinds it. It repeats the address and peer tests.
+Both sshd and systemd-networkd must retain their process IDs. The guest
+kernel command line disables predictable interface renaming. Check actual
+device names before applying a network match to different hardware.
+
+Expect `R8Q_USB_NETWORKD_OK` and then `R8Q_USB_ACCEPTED` after the final
+filesystem check. Inspect `.local/work/usb-test.log` and
+`.local/work/usb-networkd.log` privately. These tests cannot establish
+SM8250 PHY support, Type-C switching, charging policy, hardware identifiers
+or the behavior of a real host driver. A physical implementation must choose
+appropriate USB identifiers and a reviewed power configuration before
+enabling the gadget. For a separate diskless test, see
+[early serial diagnostics](diagnostics.md#usb-serial-diagnostics-without-a-root-disk).
 
 ## Local Tailscale transport test
 

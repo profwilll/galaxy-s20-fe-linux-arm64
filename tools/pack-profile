@@ -46,6 +46,9 @@ install -Dm 0755 /repo/lab/guest/check-state "$root/usr/local/libexec/r8q-lab-ch
 install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
 if [[ $mode == usb ]]; then
     install -m 0755 /repo/lab/guest/{usb-test,peer-ssh} "$seed/"
+    install -m 0644 /repo/lab/guest/r8q-lab-usb.service "$units/"
+    install -Dm 0755 /repo/lab/guest/usb-networkd "$root/usr/local/libexec/r8q-lab-usb"
+    install -Dm 0755 /repo/lab/guest/peer-ssh "$root/usr/local/libexec/r8q-lab-peer"
 elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
     if [[ $mode == wifi-tailnet ]]; then
         file -b /work/go/control-arm64 | grep -q 'ARM aarch64'

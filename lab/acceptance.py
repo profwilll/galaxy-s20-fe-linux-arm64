@@ -65,6 +65,17 @@ def profile(image, key, mode):
         name.unlink(missing_ok=True)
 
 
+def usb_managed(image):
+    flags = "r8q.lab r8q.usb_test r8q.usb_networkd net.ifnames=0 systemd.show_status=0"
+    markers = ["R8Q_USB_AUTO_ADDRESS", "R8Q_USB_AUTO_SSH", "R8Q_USB_LINK_LOST",
+               "R8Q_USB_AUTO_RETURNED", "R8Q_USB_NETWORKD_OK"]
+    console = vm.once("usb-networkd", flags, markers[-1], 1100, root=image,
+                      kernel=WORK / "usb-kernel/arch/arm64/boot/Image")
+    require_markers(console, markers)
+    print(*markers, sep="\n", flush=True)
+    vm.check_disk(image)
+
+
 def wifi(image, *, tunnel=False):
     flags = "r8q.lab r8q.wifi_test net.ifnames=0 systemd.show_status=0"
     if tunnel:
@@ -296,6 +307,8 @@ def main():
             client = Client(Path(private), image, clients=args.clients)
             if args.transport:
                 profile(image, client.key, args.transport)
+                if args.transport == "usb":
+                    usb_managed(image)
                 if args.transport.startswith("wifi"):
                     wifi(image, tunnel=args.transport == "wifi-tailnet")
                 tag = args.transport.upper().replace("-", "_")

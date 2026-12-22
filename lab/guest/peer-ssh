@@ -17,6 +17,11 @@ if tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.wifi_test; then
     uname -r | grep -q -- '-r8q-wifi-lab$'
     systemctl is-active --quiet ssh.service
     [ -f /root/r8q-ap.conf ]
+elif tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.usb_networkd; then
+    managed=yes
+    uname -r | grep -q -- '-r8q-usb-lab$'
+    [ -e /sys/class/udc/dummy_udc.0 ] && [ "$dev" = usb1 ] || exit 1
+    systemctl is-active --quiet ssh.service
 else
     [ -f /mnt/r8q-lab-profile ]
 fi

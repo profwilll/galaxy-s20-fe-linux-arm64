@@ -29,6 +29,8 @@ ficam fora do escopo.
   serial e uma sessão SSH por uma rede USB inteiramente virtual. Antes de
   carregar o Debian, uma VM sem disco transmitiu dois diagnósticos por
   USB serial, com uma desconexão e uma reconexão entre as amostras.
+  Com o Debian iniciado, a rede USB simulada recuperou o IP configurado
+  e uma nova conexão SSH sem reiniciar os serviços.
 - Na VM, o Codex concluiu 16 tarefas supervisionadas, 13 durante a janela
   de uma hora. O cliente executou uma ferramenta real para ler um arquivo
   aleatório. O provedor local simulado conferiu o resultado. A integração

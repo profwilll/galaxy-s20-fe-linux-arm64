@@ -218,8 +218,18 @@ machine. The internal dummy host controller bound both functions. A serial
 marker traversed ACM. NCM delivered three of three ICMP replies in each
 direction across separate network namespaces. The isolated peer verified
 the SSH host key and ran the 4 MiB health check as `operator`. The gadget
-detached and ext4 passed the final checks. The complete `make vm-usb` run
+detached and ext4 passed the final checks. The original one-stage `make vm-usb`
 reported `R8Q_USB_ACCEPTED` in 81 seconds including staging.
+
+The expanded `make vm-usb` took 313 seconds under concurrent load with one
+host CPU allocated. After the initial test, a second VM boot successfully
+matched `20-r8q-usb.network` and acquired the configured address. The
+observer received all three replies and an authenticated SSH command
+completed. Removing the simulated cable removed the observer's interface
+and route. All three replies and a second pinned SSH command succeeded on
+reattachment. Neither daemon restarted. The run reported
+`R8Q_USB_NETWORKD_OK`, passed all five filesystem checks and ended with
+`R8Q_USB_ACCEPTED`.
 
 All USB endpoints in this experiment were internal. The Galaxy was not
 attached to the VM. The real handset tests used stock Android and Samsung

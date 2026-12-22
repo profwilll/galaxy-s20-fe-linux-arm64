@@ -31,6 +31,24 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(args[args.index("-nic") + 1], "none")
         self.assertNotIn("-netdev", args)
 
+    def test_usb_requires_networkd_after_attach_and_reconnect(self):
+        markers = ["R8Q_USB_AUTO_ADDRESS", "R8Q_USB_AUTO_SSH", "R8Q_USB_LINK_LOST",
+                   "R8Q_USB_AUTO_RETURNED", "R8Q_USB_NETWORKD_OK"]
+        with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
+              patch("builtins.print")):
+            disk = Path("/work/disposable.ext4")
+            once.return_value = "\n".join(markers)
+            acceptance.usb_managed(disk)
+            check.assert_called_once_with(disk)
+            self.assertIn("r8q.usb_networkd", once.call_args.args[1].split())
+            self.assertIn("usb-kernel", once.call_args.kwargs["kernel"].parts)
+            self.assertNotIn("profile", once.call_args.kwargs)
+            self.assertFalse(once.call_args.kwargs.get("ssh"))
+            for marker in markers:
+                once.return_value = "\n".join(item for item in markers if item != marker)
+                with self.subTest(missing=marker), self.assertRaises(RuntimeError):
+                    acceptance.usb_managed(disk)
+
     def test_wifi_needs_a_real_outage_and_a_cold_return(self):
         with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
               patch("builtins.print")):

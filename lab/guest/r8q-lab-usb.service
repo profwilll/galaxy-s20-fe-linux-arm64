@@ -1,0 +1,14 @@
+[Unit]
+Description=Exercise autonomous USB networking on an internal controller
+ConditionKernelCommandLine=r8q.usb_networkd
+After=systemd-networkd.service ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/r8q-lab-usb
+TimeoutStartSec=850
+StandardOutput=journal
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
