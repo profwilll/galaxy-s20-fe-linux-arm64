@@ -149,3 +149,31 @@ and device trees built with dtc. The reader reports bytes following the last
 aligned section without interpreting them. It cannot verify provenance,
 signatures, load addresses, bootloader selection or hardware compatibility.
 A parsing failure requires investigation, never an edited boot image.
+
+### Resolve WLAN identity before selecting board data
+
+The optional `observations.wlan_pci_id` field in [the probe](../tools/phone.py)
+checks the [PCI sysfs vendor and device numbers](https://docs.kernel.org/PCI/sysfs-pci.html)
+behind `wlan0`. It accepts only a pair of four-digit hexadecimal numbers.
+These are product IDs shared by devices of a type. No MAC, network name,
+serial, bus address or radio calibration is requested by this check. A
+missing value means the link or attribute could not be read. The original
+physical session predates this field. The new parsing tests use fake ADB.
+
+The downstream [Kona tree](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/vendor/qcom/kona.dtsi#L4756-L4767)
+declares `qcom,cnss-qca6490`. The [R8Q configuration](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/configs/vendor/samsung/r8q.config)
+selects CNSS_QCA6390. The [platform probe](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/net/wireless/cnss2/main.c#L2877-L2946)
+starts from the DT match. The [PCI probe](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/net/wireless/cnss2/pci.c#L4986-L4994)
+then assigns the enumerated device number. The
+[downstream IDs](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/net/wireless/cnss2/bus.h#L14-L19)
+and [Linux ath11k names](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/net/wireless/ath/ath11k/pci.c#L28-L43)
+map as follows.
+
+| PCI pair | Downstream CNSS | Linux 6.18 ath11k |
+| --- | --- | --- |
+| `17cb:1101` | QCA6390 | QCA6390 |
+| `17cb:1103` | QCA6490 | WCN6855 |
+
+Do not infer the actual endpoint from the compatible string or a directory
+name alone. Even a confirmed pair still requires the hardware revision,
+correct per-board data, regulatory support and validated power sequencing.

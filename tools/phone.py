@@ -30,7 +30,7 @@ FUELGAUGE_MAX77705 MUIC_MAX77705 CCIC_MAX77705
 """.split()
 FACTS = """
 arch kernel selinux soc_id soc_revision cpus policy0_khz policy4_khz policy7_khz
-mem_kib swap_kib data_kib data_available_kib data_fs wifi wlan_driver
+mem_kib swap_kib data_kib data_available_kib data_fs wifi wlan_driver wlan_pci_id
 qca6390_dir charger fuel_gauge battery_pct battery_deci_c pstore_readable
 ramoops_node dt_board_id_readable
 """.split()
@@ -66,6 +66,12 @@ cmd wifi status 2>/dev/null | awk '
 /^Wifi is not connected/ {print "wifi=disconnected"}
 /^Wifi is disabled/ {print "wifi=disabled"}'
 echo "wlan_driver=$(basename "$(readlink -f /sys/class/net/wlan0/device/driver)")"
+# PCI vendor and product numbers are shared across devices, unlike a MAC or serial.
+pci=/sys/class/net/wlan0/device
+vendor=$(cat "$pci/vendor" 2>/dev/null)
+product=$(cat "$pci/device" 2>/dev/null)
+printf '%s:%s\n' "${vendor#0x}" "${product#0x}" |
+    tr A-F a-f | grep -E '^[a-f0-9]{4}:[a-f0-9]{4}$' | sed 's/^/wlan_pci_id=/'
 exists qca6390_dir /vendor/firmware/qca6390
 exists charger /sys/class/power_supply/max77705-charger
 exists fuel_gauge /sys/class/power_supply/max77705-fuelgauge
@@ -123,6 +129,10 @@ def probe(target):
     values, parts, sizes, logical = {}, {}, {}, set()
     for line in response.splitlines():
         key, _, value = line.partition("=")
+        if key == "wlan_pci_id":
+            if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", value):
+                values[key] = value
+            continue
         if key in PROPS + FACTS and re.fullmatch(r"[a-zA-Z0-9_+.,/-]{1,120}", value):
             values[key] = value
         if key == "part" and re.fullmatch(r"[a-z0-9_]+ sd[a-z][0-9]*", value):

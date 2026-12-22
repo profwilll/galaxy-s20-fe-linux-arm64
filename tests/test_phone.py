@@ -71,6 +71,14 @@ esac
         self.assertFalse(data["flash_authorized"])
         self.assertIsNone(data["stock_config"])
 
+    def test_wlan_pci_pair_is_optional_and_only_numeric_ids_are_reported(self):
+        for value in ("17cb:1101", "17cb:1103", "0000:ffff", "17cb:1101:extra", "hostname", ""):
+            with self.subTest(value=value):
+                result = self.probe(VALID + "wlan_pci_id=" + value + "\n")
+                self.assertEqual(result.returncode, 0)
+                expected = value if value in {"17cb:1101", "17cb:1103", "0000:ffff"} else None
+                self.assertEqual(json.loads(result.stdout)["observations"]["wlan_pci_id"], expected)
+
     def test_inconsistent_vendor_variant_is_blocked_even_when_codename_matches(self):
         out = self.probe(VALID.replace("vendor.model=SM-G780G", "vendor.model=SM-G781B"))
         self.assertEqual(out.returncode, 2)
