@@ -1,0 +1,23 @@
+# Upstream sources and licensing
+
+The [MIT license](LICENSE) covers original project work unless a file carries
+another license. The [headless board file](kernel/sm8250-samsung-r8q-headless.dts)
+uses [GPL-2.0-only](LICENSES/GPL-2.0-only.txt). The license text is the
+`License-Text` section from the verified Linux 6.18.70
+[GPL file](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/LICENSES/preferred/GPL-2.0).
+No project license changes the terms of upstream code, packages or firmware.
+
+| Source | Use and traceability |
+| --- | --- |
+| Linux stable | [Release digest](kernel/SHA256SUMS), [signature check](tools/verify-kernel) and [source review](docs/research/kernel.md). The board file includes the original GPL-2.0-only r8q tree and disables three DSPs. The downloaded upstream tree remains unmodified. |
+| LineageOS / Samsung Qualcomm | [160 recorded input hashes](kernel/lineage.sha256) and [source commit and merge method](docs/research/lineage-dt.md). Only checksums and build instructions are tracked. Keep the original files and their license headers together when reviewing them locally. |
+| r8q-arch and Mu-Silicium | [Pinned references and limits](docs/research/kernel.md#what-to-reuse-from-the-5g-port). Used for comparison. This project does not bundle their installers, UEFI binaries or charge-control services. |
+| Debian | [Builder packages](buildenv/packages.lock), [ARM64 input digests](lab/debian.sha256) and [snapshot selection](docs/lab.md). Consult each package's copyright file under `/usr/share/doc`. The builder, BusyBox archive and guest disks remain local. |
+| Tailscale | [Go module pins](lab/tailnet/go.mod), [checksums](lab/tailnet/go.sum) and the [upstream BSD license](https://github.com/tailscale/tailscale/blob/v1.104.5/LICENSE). The local controller uses the upstream integration test library. Keep dependency notices with locally built tools. |
+| Node.js and optional clients | [Source URLs](tools/fetch), [release digests](lab/SHA256SUMS), [npm lock](lab/npm/package-lock.json) and [migration limits](docs/hub.md). No client, service account, model or provider content is redistributed. |
+
+For each upstream change, record the source commit or release, any patch,
+the applicable file license and how the result was tested. Review firmware
+provenance and redistribution rights separately. Keep private data, device
+calibration, vendor images, diagnostic dumps and generated executables out of
+Git. This repository publishes source and measurements only.

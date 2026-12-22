@@ -77,6 +77,6 @@ hardware boot. Never post full reports or console logs in issues.
 | [docs](docs) | [Upstream research](docs/research/kernel.md), decisions, installation, recovery and validation |
 
 New project code uses the [MIT license](LICENSE) unless stated otherwise.
-The board DTS derivative uses GPL-2.0-only. Third-party projects, tools and
-packages retain their upstream licenses. Generated data lives under
+The board DTS derivative uses [GPL-2.0-only](LICENSES/GPL-2.0-only.txt).
+See the [upstream and licensing record](UPSTREAM.md) for third-party inputs. Generated data lives under
 `.local/` and must stay outside Git.
