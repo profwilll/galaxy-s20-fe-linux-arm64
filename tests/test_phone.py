@@ -39,14 +39,17 @@ wifi=associated
 """
 
 class PhoneTest(unittest.TestCase):
-    def probe(self, facts=VALID, devices=USB):
+    def probe(self, facts=VALID, devices=USB, kernel=None):
         with tempfile.TemporaryDirectory() as directory:
+            if kernel is not None:
+                import gzip
+                (Path(directory) / "stock.gz").write_bytes(gzip.compress(kernel.encode()))
             adb = Path(directory) / "adb"
             adb.write_text("""#!/bin/sh
 case "$*" in
 'devices -l') printf 'List of devices attached\\n%s\\n' "$USB" ;;
 '-t 5 shell sh -s') cat >/dev/null; printf '%s' "$FACTS" ;;
-'-t 5 exec-out cat /proc/config.gz') exit 1 ;;
+'-t 5 exec-out cat /proc/config.gz') cat "$(dirname "$0")/stock.gz" ;;
 *) exit 42 ;;
 esac
 """)
@@ -100,3 +103,15 @@ esac
         result = self.probe(VALID + "ro.build.PDA=G781BXXS3CVJ1\n")
         self.assertEqual(result.returncode, 2)
         self.assertIn("ro.build.PDA", json.loads(result.stdout)["model_mismatches"])
+
+    def test_vendor_board_and_power_flags_are_selected_without_other_kernel_data(self):
+        flags = "CONFIG_MACH_R8Q_EUR_OPEN=y\nCONFIG_CHARGER_MAX77705=y\nCONFIG_CNSS_QCA6390=y\n"
+        flags += "CONFIG_CHARGER_PCA9468=m\n# CONFIG_USB_CONFIGFS_ACM is not set\n"
+        data = self.probe(kernel=flags + 'CONFIG_LOCALVERSION="private-serial"\n')
+        stock = json.loads(data.stdout)["stock_config"]
+        self.assertEqual(stock["MACH_R8Q_EUR_OPEN"], "y")
+        self.assertEqual(stock["CHARGER_MAX77705"], "y")
+        self.assertEqual(stock["CHARGER_PCA9468"], "m")
+        self.assertEqual(stock["CNSS_QCA6390"], "y")
+        self.assertEqual(stock["USB_CONFIGFS_ACM"], "n")
+        self.assertNotIn("LOCALVERSION", stock)

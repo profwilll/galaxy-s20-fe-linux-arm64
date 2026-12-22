@@ -69,3 +69,23 @@ ramoops built in. DEVTMPFS, CGROUP_PIDS, USER_NS and VETH are disabled. Android
 also restricts `/dev/tun`. A Linux server would need its own init, permissions
 and resource controls even if a vendor kernel were retained. See the
 [kernel evidence](research/kernel.md) and [recovery gate](recovery.md).
+
+### Stock board and charging configuration
+
+A third USB probe reproduced the partition map. The stock configuration
+selects `MACH_R8Q_EUR_OPEN`, with the USA, Korea and China options
+disabled. This is a board build family. The phone's sales code still reads
+`ZTO`. The board revision is 6, the DTB index 0 and the DTBO index 3.
+The [downstream Makefile](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/Makefile#L15-L27)
+lists multiple EUR overlays. The [r06 source](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L13-L20)
+declares board ID `<8 6>`. The [r03 source](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r03.dts#L13-L20)
+declares `<8 3>`. An index is meaningful only within its particular image.
+Neither the live board ID nor model property in the device tree could be read
+from the stock ADB shell. Check the exact stock DTBO table before selecting
+any overlay or importing GPIO assignments.
+
+`CNSS2`, `CNSS_QCA6390`, `MFD_MAX77705`, `CHARGER_MAX77705`,
+`CHARGER_PCA9468`, `FUELGAUGE_MAX77705`, `MUIC_MAX77705` and
+`CCIC_MAX77705` were built in. These selections and the power-supply entries
+are evidence for investigating the downstream stack. A compiled driver by
+itself cannot establish which chips are populated or which mode is active.
