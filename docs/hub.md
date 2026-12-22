@@ -51,6 +51,15 @@ version on manual review. Both Python manifests allowed Python 3.13 and
 listed 16 direct dependencies in total. These are aggregate observations.
 No application was installed or signed into a service.
 
+The [native package tests](lab.md#test-native-development-packages-offline)
+cover specific prebuilt artifacts. Before moving a project, match its
+lock's integrity fields against the archive pins. Check the target
+runtime's full dependency graph and run tests against a disposable copy
+without real account access. For Python, the tested versions form a
+synthetic environment. Resolve separate wheel sets when application
+constraints differ. No virtual environment or npm cache from a production
+project is part of the guest.
+
 ## Source and target
 
 The reference host is Ubuntu 26.04.1 LTS x86-64 with systemd, OpenSSH,

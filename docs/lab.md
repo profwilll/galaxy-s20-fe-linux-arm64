@@ -182,6 +182,72 @@ the tool interaction and the durable checkpoint. It excludes the delay
 between tasks. The unit of time is the VM's monotonic clock. Earlier logs
 without these observations remain readable and omit the new measurements.
 
+## Test native development packages offline
+
+Start with the pinned builder, `make kernel`, `make board-kernel` and
+`make rootfs`. Each of the following targets starts a separate copy of
+the base disk. The [loader](../tools/native_packages.py) retrieves only
+the public, pinned package archives on the host. It allows a single
+registry per format, verifies the digest and copies only expected regular
+files into the disposable profile. No registry credential is needed.
+Use the stock version pins and keep the lab free of private data.
+The tests intentionally execute downloaded native code inside the VM.
+
+```sh
+make vm-native
+make vm-python
+```
+
+The [controller](../lab/native.py) checks the kernel release, systemd,
+SSH trust, TUN, memory and progress of the supervised job before and
+after the workload. Run these targets separately. TCG can take many
+minutes on older hosts. Only the VM's temporary operator account runs
+the sample projects. The workstation has no project environments or
+secrets mounted into the guest.
+
+### Node.js extensions
+
+The [npm test](../lab/guest/native-check.cjs) verifies SHA-512 in the
+guest, performs a local install, checks the generated lock and runs
+[`npm ci`](https://docs.npmjs.com/cli/v10/commands/npm-ci) again with
+offline mode and lifecycle scripts disabled. It verifies the lock stays
+unchanged and checks installed versions. [Two batches](../lab/native.json)
+keep different versions of a package in distinct directories.
+
+* Both batches compile a typed declaration with esbuild and the Next.js
+  SWC binary, minify CSS, check rectangle bounds and query native Sharp
+  and libvips capabilities.
+* The first batch also parses JavaScript with Rollup, scans synthetic
+  class names with the Tailwind CSS engine and computes a SQL aggregate
+  in memory using the libSQL platform binding.
+* Expect `R8Q_NPM_CI_A`, `R8Q_NATIVE_A`, `R8Q_NPM_CI_B`, `R8Q_NATIVE_B`
+  and finally `R8Q_NATIVE_ACCEPTED`. The probe calls pinned platform
+  bindings directly. Their internal interfaces can change. A full
+  framework build and package lifecycle hooks remain separate tests.
+
+### Python API
+
+The [Python test](../lab/guest/python-check) creates an isolated
+Python 3.13 virtual environment and uses
+[pip hash checking](https://pip.pypa.io/en/stable/topics/secure-installs/)
+with `--no-index`, a guest directory of pinned [wheels](../lab/python.lock),
+and binary-only installation. It checks dependencies with `pip check`
+and verifies every package version. The wheel set targets CPython 3.13
+on Linux AArch64 with glibc. Other ABIs need new pins.
+
+A local FastAPI service runs under Uvicorn with uvloop and httptools.
+Only a socket bound to guest loopback is passed to the child. An HTTPX
+client submits invalid and valid input and a four-byte multipart upload.
+The service writes the sum of squares through 10,000 to a new SQLite file.
+A fresh process must read the single expected row. The [Psycopg binary
+implementation](https://www.psycopg.org/psycopg3/docs/basic/install.html)
+must load libpq. The test never opens a PostgreSQL connection.
+
+Expect `R8Q_PIP_OK`, `R8Q_PYTHON_EXTENSIONS_OK`, `R8Q_API_REQUESTS_OK`,
+`R8Q_API_RESTART_OK` and `R8Q_PYTHON_ACCEPTED`. The loopback service
+exits with the test. It does not install an API or expose a port on
+the host.
+
 ## Logs and reproducibility
 
 Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,

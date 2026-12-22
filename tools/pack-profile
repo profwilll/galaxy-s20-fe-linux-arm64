@@ -8,7 +8,7 @@ key=${1:?lab public key}
 target=${2:?temporary output path}
 mode=${3:-base}
 [[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
-[[ $mode == base || $mode == clients || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]
+[[ $mode == base || $mode == clients || $mode == native || $mode == python || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]
 [[ $(wc -l < "$key") -eq 1 ]]
 grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
 dir=$(mktemp -d /work/seed.XXXXXXXX)
@@ -79,7 +79,13 @@ elif [[ $mode == tailnet ]]; then
     install -m 0755 /work/go/control-arm64 "$seed/control"
 fi
 size=640M
-if [[ $mode == clients ]]; then
+if [[ $mode == native ]]; then
+    python3 /repo/tools/native_packages.py --stage "$root/opt/r8q-native"
+    install -m 0644 /repo/lab/guest/native-check.cjs "$root/opt/r8q-native/"
+elif [[ $mode == python ]]; then
+    python3 /repo/tools/native_packages.py --python --stage "$root/opt/r8q-python"
+    install -m 0755 /repo/lab/guest/python-check "$root/opt/r8q-python/"
+elif [[ $mode == clients ]]; then
     size=2G
     install -m 0755 /repo/lab/guest/agent-job "$root/etc/r8q/jobs/offline"
     install -Dm 0755 /repo/lab/guest/codex-offline "$root/usr/local/libexec/r8q-lab-codex"

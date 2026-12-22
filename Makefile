@@ -135,6 +135,17 @@ vm: health
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --minutes "$(MINUTES)"
 
+.PHONY: vm-native vm-python
+vm-native: board-audit health
+	tools/fetch server
+	python3 tools/native_packages.py --fetch
+	tools/builder python3 lab/native.py native
+
+vm-python: board-audit health
+	tools/fetch server
+	python3 tools/native_packages.py --python --fetch
+	tools/builder python3 lab/native.py python
+
 .PHONY: vm-interrupt
 vm-interrupt: board-audit health
 	tools/fetch server

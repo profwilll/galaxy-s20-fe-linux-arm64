@@ -345,6 +345,36 @@ Separate local tests also rejected a mixed database and repository,
 unexpected fields and an existing destination. The backup was a disposable
 lab fixture. No personal projects or credentials were transferred.
 
+## Offline Node bindings and Python API
+
+Both [development package tests](lab.md#test-native-development-packages-offline)
+used independent copies of the same Debian ARM64 base and the experimental
+board kernel on QEMU virt. Neither VM mounted a workstation project.
+Each test required an advancing canary, continued health samples, an
+orderly shutdown and a clean ext4 check.
+
+* `make vm-native` verified 15 pinned npm archives in two batches. Both
+  offline reinstalls passed with lifecycle scripts disabled. The guest
+  exercised the ARM64 bindings with synthetic source, CSS, layout and
+  database inputs. The two batches took 356.5 s from the SSH client.
+  Canary checkpoints advanced from 1 to 13. The last observation had
+  seven timer samples and a longest gap of 66 s.
+* `make vm-python` verified 27 wheels including eight AArch64 builds.
+  The new virtual environment passed `pip check`. The API rejected two
+  invalid requests with HTTP 422, accepted a multipart upload and returned
+  `333383335000` after a server restart using its SQLite file. The SSH
+  operation took 198.1 s. Checkpoints advanced from 1 to 8. Five timer
+  samples had a longest gap of 66 s.
+
+An initial npm trial on the x86-64 host rejected a platform package.
+Installing inside the target architecture resolved the mismatch. In a
+first VM run the guest checks passed but a concurrent edit to the running
+host launcher caused a shell parse failure. The results above are from a
+complete rerun with an unchanged launcher. Keep build scripts immutable
+during use. Elapsed times include software emulation. These checks do
+not cover whole applications, actual databases on the network, customer
+data, deploys or throughput on the Galaxy.
+
 ## Recovery from an abrupt VM stop
 
 Two attempts at the [interruption test](lab.md#abrupt-guest-stop-during-a-database-update)

@@ -1,0 +1,174 @@
+#!/usr/bin/python3
+"""Test a synthetic venv and loopback-only API on one isolated Linux ARM64 guest."""
+from contextlib import closing, contextmanager
+import asyncio
+import io
+import os
+from pathlib import Path
+import signal
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve()
+LOCK = HERE.parent / "python.lock"
+VENV = Path("arm64-env/bin/python")
+DATABASE = Path("sample.db")
+LOCAL = "127.0.0.1"
+
+
+def require(condition):
+    if not condition:
+        raise RuntimeError("Python lab invariant failed")
+
+
+def install():
+    def execute(argv):
+        subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True, timeout=600)
+
+    execute(["python3", "-I", "-m", "venv", "arm64-env"])
+    pip = [VENV, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-cache-dir"]
+    execute([*pip, "install", "--no-index", "--find-links", HERE.parent, "--require-hashes",
+             "--only-binary=:all:", "--no-compile", "-r", LOCK])
+    execute([*pip, "check"])
+    print("R8Q_PIP_OK", flush=True)
+    subprocess.run([VENV, "-I", HERE, "check"], check=True, timeout=720)
+
+
+def store_job(path, count):
+    require(type(count) is int and 0 < count <= 10000)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS jobs(n INTEGER, value INTEGER)")
+        value = sum(i * i for i in range(count + 1))
+        db.execute("INSERT INTO jobs VALUES(?,?)", (count, value))
+        return value
+
+
+def result(path):
+    require(path.is_file())
+    with closing(sqlite3.connect(path)) as db:
+        require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+        return db.execute("SELECT n, value FROM jobs").fetchall()
+
+
+def serve(fd):
+    from fastapi import FastAPI, UploadFile
+    from pydantic import BaseModel, Field
+    import uvicorn
+    import uvloop
+
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+    class Job(BaseModel):
+        count: int = Field(strict=True, gt=0, le=10000)
+
+    @app.get("/health")
+    async def health():
+        return {"uvloop": isinstance(asyncio.get_running_loop(), uvloop.Loop)}
+
+    @app.post("/jobs")
+    def submit(job: Job):
+        return {"sum": store_job(DATABASE, job.count)}
+
+    @app.get("/jobs")
+    def query():
+        return result(DATABASE)
+
+    @app.post("/input")
+    async def read_file(data: UploadFile):
+        return {"matches": await data.read(5) == b"test"}
+
+    with socket.socket(fileno=fd) as sock:
+        require(sock.family == socket.AF_INET and sock.getsockname()[0] == LOCAL)
+        config = uvicorn.Config(app, loop="uvloop", http="httptools", ws="none",
+                                lifespan="off", access_log=False, log_level="warning")
+        uvicorn.Server(config).run(sockets=[sock])
+
+
+@contextmanager
+def api():
+    import httpx
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((LOCAL, 0))
+        origin = f"http://{LOCAL}:{sock.getsockname()[1]}"
+        fd = sock.fileno()
+        proc = subprocess.Popen([sys.executable, "-I", HERE, "serve", str(fd)], pass_fds=(fd,))
+        try:
+            sock.close()
+            with httpx.Client(base_url=origin, trust_env=False, timeout=30) as client:
+                deadline = time.monotonic() + 180
+                while time.monotonic() < deadline:
+                    require(proc.poll() is None)
+                    try:
+                        reply = client.get("/health")
+                    except httpx.ConnectError:
+                        time.sleep(1)
+                        continue
+                    require(reply.status_code == 200 and reply.json() == {"uvloop": True})
+                    break
+                else:
+                    raise TimeoutError("Local API did not become ready")
+                yield client
+                require(proc.poll() is None)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    code = proc.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                    raise
+                require(code in (0, -signal.SIGTERM))
+
+
+def check():
+    import click
+    from dotenv import dotenv_values
+    from importlib.metadata import version
+    from PIL import features
+    from psycopg import pq
+
+    pins = [line.split()[0].split("==") for line in LOCK.read_text().splitlines() if not line.startswith("#")]
+    require(len(pins) == 27)
+    for name, expected in pins:
+        require(version(name.split("[")[0]) == expected)
+    require(pq.__impl__ == "binary" and pq.version() > 0)
+    require(features.check("jpg") and features.check("zlib"))
+    require(click.INT.convert("42", None, None) == 42)
+    require(dotenv_values(stream=io.StringIO("LAB=42"), interpolate=False) == {"LAB": "42"})
+    print("R8Q_PYTHON_EXTENSIONS_OK", flush=True)
+    require(not DATABASE.exists())
+    with api() as client:
+        require(client.post("/jobs", json={"count": "10000"}).status_code == 422)
+        require(client.post("/jobs", json={"count": 10001}).status_code == 422)
+        reply = client.post("/jobs", json={"count": 10000})
+        require(reply.status_code == 200 and reply.json() == {"sum": 333383335000})
+        upload = client.post("/input", files={"data": ("input", b"test")})
+        require(upload.status_code == 200 and upload.json() == {"matches": True})
+    print("R8Q_API_REQUESTS_OK", flush=True)
+    with api() as client:
+        require(client.get("/jobs").json() == [[10000, 333383335000]])
+    print("R8Q_API_RESTART_OK", flush=True)
+
+
+def main():
+    require(os.geteuid() != 0 and os.uname().machine == "aarch64")
+    flags = Path("/proc/cmdline").read_text().split()
+    require({"r8q.lab", "r8q.python_test"} <= set(flags))
+    require(b"linux,dummy-virt" in Path("/sys/firmware/devicetree/base/compatible").read_bytes().split(b"\0"))
+    os.umask(0o077)
+    if sys.argv[1:] == ["install"]:
+        install()
+    elif sys.argv[1:] == ["check"]:
+        check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "serve":
+        serve(int(sys.argv[2]))
+    else:
+        sys.exit("Invalid synthetic test mode")
+
+
+if __name__ == "__main__":
+    main()
