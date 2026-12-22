@@ -134,6 +134,40 @@ alongside remote uptime and job checkpoints.
 | Job restarts repeatedly | Inspect exit code, cgroup memory events, disk space and dependencies. Keep the retry cap. |
 | Resets, charging faults or unexplained heat | Stop the test. Return to the known boot path and check the charging stack before adding load. |
 
+## Distinguish battery draw from wall power
+
+The [Linux power sampler](../tools/energy.py) needs Python 3.11+ and
+read access to the local [power supply class](https://docs.kernel.org/power/power_supply_class.html).
+Run it as an ordinary user on the Linux host being measured. It reads
+a small set of public attributes without recording device names, battery
+serials or network identifiers. Device-scoped peripherals are excluded.
+It does not control charging, frequency limits or power sources.
+
+```sh
+python3 tools/energy.py
+# For a 10-minute observation, keep output outside Git.
+(umask 077; mkdir -p .local/work && python3 tools/energy.py --samples 11 --interval 60 >.local/work/energy.json)
+```
+
+A single snapshot shows available readings. With multiple observations,
+the sampler estimates mean **battery** discharge in microwatts only for
+one present battery reporting discharging, with recognized external
+supplies offline, a measured decrease in `energy_now` and continuous
+sampling. It uses the actual elapsed time including suspend. A gap above
+1.5 intervals, a counter increase, ambiguous supply status or unresolvable
+drop suppresses the estimate. Charge in microampere-hours and percentage
+cannot substitute for energy in microwatt-hours. Readings are sequential,
+so a brief change between samples can escape observation.
+
+A plugged-in computer can report zero battery power while the CPU runs.
+To compare the complete Lenovo and Galaxy systems, measure input energy
+with the same external meter at the wall, including each power adapter.
+Hold the workload, network conditions, observation period and initial
+and final charge state as close as possible. Compare watt-hours at idle
+and per completed task across repeated trials. Record failures, backlog and
+temperature alongside the energy readings. These values remain unknown
+for the phone running native Linux.
+
 ## Analyze the optional stock observation
 
 ```sh

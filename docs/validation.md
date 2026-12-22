@@ -72,6 +72,15 @@ after reconnecting. These tests demonstrate physical access and two normal
 returns to stock Android. No restore was attempted. The screen's account,
 management and rollback details are kept private.
 
+## Workstation power readings
+
+During ARM64 emulation on the AC-powered workstation, the [Linux sampler](diagnostics.md#distinguish-battery-draw-from-wall-power)
+collected six observations 12 seconds apart across 60 seconds. All six
+showed external power, a full battery and zero reported battery power.
+The tool correctly withheld a discharge estimate. A synthetic 30,000 µWh
+decrease over one minute gave 1.8 W. These readings cannot establish an
+energy saving at the wall.
+
 ## Reproduction
 
 The stable Linux 6.18.70 release signature verified with the pinned key
