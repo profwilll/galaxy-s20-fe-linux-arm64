@@ -50,6 +50,7 @@ def inspect(image, selected):
         if index == selected:
             blob = image[offset:offset+fdt_size]
             result = {"index": index, "header_id": identifier, "header_rev": revision,
+                      "tree_offset": offset, "tree_bytes": fdt_size,
                       "board_id_cells": board_cells(blob), "tree_sha256": hashlib.sha256(blob).hexdigest()}
     return {"flash_authorized": False, "image_sha256": hashlib.sha256(image).hexdigest(),
             "entries": count, "page_bytes": page, "selected": result}

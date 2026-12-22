@@ -28,6 +28,7 @@ def describe_trees(data, index):
         if count == index:
             blob = data[cursor:cursor + size]
             result = {"index": count, "board_id_cells": dt.board_cells(blob),
+                      "tree_offset": cursor, "tree_bytes": size,
                       "tree_sha256": hashlib.sha256(blob).hexdigest()}
         cursor += size
         count += 1

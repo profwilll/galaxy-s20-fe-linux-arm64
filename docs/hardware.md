@@ -150,6 +150,46 @@ aligned section without interpreting them. It cannot verify provenance,
 signatures, load addresses, bootloader selection or hardware compatibility.
 A parsing failure requires investigation, never an edited boot image.
 
+### Rehearse a private DTB and DTBO comparison
+
+Once both raw images have been obtained from the **same verified release**,
+compare the selected pair and the lab DTB. The [comparison](../tools/stock_map.py)
+reads the offsets relative to the DTB section and the separate DTBO table.
+It materializes only the selected trees and merged result in the disposable
+builder's /tmp filesystem. The report contains hashes, header metadata, counts
+and ranges. Keep it private. This tool deliberately supports only the
+reviewed Qualcomm ID cells (356, 131073), an overlay board ID pair starting
+with 8, a standard fragment overlay and the formats above. These filters are
+specific to the laboratory evidence. A match cannot establish retail identity.
+
+```sh
+# Reproduce the comparison without any phone images
+make dtb
+make reference-dt
+make memory-map
+tools/builder python3 tests/stock_map.py
+
+# Optional. Place both local, uncompressed inputs under .local/sources/
+# Check all four arguments against a fresh report for that exact release.
+umask 077
+mkdir -p .local/device
+tools/builder python3 tools/stock_map.py /sources/boot.img /sources/dtbo.img \
+    /work/kernel/sm8250-samsung-r8q-headless.dtb \
+    --dtb-index 0 --dtbo-index 3 --boot-kib 65536 --dtbo-kib 10240 \
+    >.local/device/stock-ranges.json
+```
+
+The [integration test](../tests/stock_map.py) wraps the two open-source
+EUR overlays and Kona 2.1 tree in synthetic Android headers. The fourth
+entry contains r06 by construction. With both a plain table and a sequence
+of concatenated DTBs, the resulting SHA-256 matched the directly merged
+[reference](research/lineage-dt.md#static-ram-reservations) and the
+range differences matched exactly. The test rejects incorrect capacities,
+indices, base IDs and ordinary trees presented as overlays. The source
+images remain unchanged. The tests have yet to cover any Samsung package.
+Neither the tool nor libfdt reproduces the bootloader's runtime fixups.
+Retain the [recovery hold](recovery.md) regardless of the result.
+
 ### Resolve WLAN identity before selecting board data
 
 The optional `observations.wlan_pci_id` field in [the probe](../tools/phone.py)

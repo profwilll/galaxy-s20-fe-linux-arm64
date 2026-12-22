@@ -16,11 +16,11 @@ def tree(board):
     return subprocess.check_output(["dtc", "-I", "dts", "-O", "dtb"], input=source.encode())
 
 
-def image(boards):
+def image(boards, make_tree=tree):
     body = bytearray()
     entries = bytearray()
     for board in boards:
-        blob = tree(board)
+        blob = make_tree(board)
         offset = 32 + len(boards) * 32 + len(body)
         entries += struct.pack(">8I", len(blob), offset, 0, 0, 0, 0, 0, 0)
         body += blob

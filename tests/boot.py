@@ -13,13 +13,14 @@ import dtbo
 TOOL = Path(__file__).resolve().parents[1] / "tools/inspect_boot.py"
 
 
-def image(*, table=False, recovery=False):
+def image(*, table=False, recovery=False, custom=None):
     page = 4096
     header = bytearray(page)
     kernel = b"K" * 5000
     ramdisk = b"R" * 430
     extra = b"test" if recovery else b""
-    trees = dtbo.image([3, 6]) if table else dtbo.tree(3) + dtbo.tree(6)
+    trees = custom if custom is not None else (
+        dtbo.image([3, 6]) if table else dtbo.tree(3) + dtbo.tree(6))
     struct.pack_into("<8s10I", header, 0, b"ANDROID!", len(kernel), 0, len(ramdisk),
                      0, 0, 0, 0, page, 2, 0)
     header[64:82] = b"private-boot-args!"
