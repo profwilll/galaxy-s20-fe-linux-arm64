@@ -78,6 +78,33 @@ filesystem or any key material. See [the measured results](validation.md#reprodu
   Building ath11k is insufficient to power up the Wi-Fi chip, and the upstream
   tree still lacks the required charging path. Review [board evidence](research/kernel.md).
 
+## Verify prebuilt ARM64 releases
+
+```sh
+make verify-releases
+```
+
+This networked host step retrieves the server and optional client archives.
+It performs no installation or phone operation. The [verifier](../tools/verify_releases.py)
+compares each local file with [the project digest](../lab/SHA256SUMS) and
+an independently retrieved release record.
+
+- For Node.js 22.23.3, `gpgv` checks the [release manifest](https://nodejs.org/dist/v22.23.3/SHASUMS256.txt)
+  against its detached signature with an isolated temporary keyring from a
+  [pinned Node.js commit](https://github.com/nodejs/release-keys/tree/aa9c60e03ede6da1e133786ee621a6083b3a5e71).
+  The keyring digest and signer fingerprint are both fixed in the verifier.
+- For [Tailscale](https://pkgs.tailscale.com/stable/) it retrieves the
+  vendor's `.sha256` file over HTTPS. For [AI Memory](https://github.com/akitaonrails/ai-memory/releases/tag/v2.6.0)
+  and [Supabase](https://github.com/supabase/cli/releases/tag/v3.1.0) it
+  compares the digest on exactly one [published GitHub asset](https://docs.github.com/en/rest/releases/assets)
+  in the expected stable release. These three metadata checks rely on the
+  upstream HTTPS services. They do not verify detached signatures.
+
+A missing digest, API rate limit, unrecognized signer or network error
+prevents a successful result. Investigate discrepancies before refreshing any
+pin. npm packages have a separate [dependency lock](../lab/npm/package-lock.json)
+and are outside this target.
+
 ## Optional downstream reference
 
 Run `make reference-dt` to reproduce the

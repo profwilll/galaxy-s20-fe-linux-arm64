@@ -14,6 +14,12 @@ lint:
 verify-kernel:
 	tools/verify-kernel
 
+.PHONY: verify-releases
+verify-releases:
+	tools/fetch server
+	tools/fetch clients
+	python3 tools/verify_releases.py
+
 health:
 	tools/builder tools/health
 

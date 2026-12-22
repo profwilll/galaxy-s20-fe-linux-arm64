@@ -15,7 +15,7 @@ No project license changes the terms of upstream code, packages or firmware.
 | Debian | [Builder packages](buildenv/packages.lock), [ARM64 input digests](lab/debian.sha256) and [snapshot selection](docs/lab.md). Consult each package's copyright file under `/usr/share/doc`. The builder, BusyBox archive and guest disks remain local. |
 | LZ4 | The offline AP reader calls the [liblz4 1.10.0 frame API](https://github.com/lz4/lz4/blob/v1.10.0/lib/lz4frame.h) from the pinned Debian environment. See the [library license](https://github.com/lz4/lz4/blob/v1.10.0/lib/LICENSE). No library code is included. |
 | Tailscale | [Go module pins](lab/tailnet/go.mod), [checksums](lab/tailnet/go.sum) and the [upstream BSD license](https://github.com/tailscale/tailscale/blob/v1.104.5/LICENSE). The local controller uses the upstream integration test library. Keep dependency notices with locally built tools. |
-| Node.js and optional clients | [Source URLs](tools/fetch), [release digests](lab/SHA256SUMS), [npm lock](lab/npm/package-lock.json) and [migration limits](docs/hub.md). No client, service account, model or provider content is redistributed. |
+| Node.js and optional clients | [Source URLs](tools/fetch), [release digests](lab/SHA256SUMS), [metadata and signature checks](docs/build.md#verify-prebuilt-arm64-releases), [npm lock](lab/npm/package-lock.json) and [migration limits](docs/hub.md). No client, service account, model or provider content is redistributed. |
 
 For each upstream change, record the source commit or release, any patch,
 the applicable file license and how the result was tested. Review firmware
