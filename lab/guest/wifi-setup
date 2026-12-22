@@ -31,6 +31,19 @@ write_config() {
 }
 EOF
 }
+if [ -x /usr/local/libexec/r8q-lab-clock ]; then
+    install -d /etc/systemd/timesyncd.conf.d /etc/systemd/system/r8q-lab-wifi.service.d
+    cat > /etc/systemd/timesyncd.conf.d/99-lab.conf <<EOF
+[Time]
+NTP=
+NTP=192.168.78.1
+FallbackNTP=
+EOF
+    printf '[Unit]\nAfter=systemd-timesyncd.service\n' > /etc/systemd/system/r8q-lab-wifi.service.d/clock.conf
+    chmod 0644 /etc/systemd/timesyncd.conf.d/99-lab.conf /etc/systemd/system/r8q-lab-wifi.service.d/clock.conf
+    systemctl --root=/ unmask systemd-timesyncd.service
+    systemctl --root=/ enable systemd-timesyncd.service
+fi
 write_config station >"$station"
 write_config access >"$access"
 unset key

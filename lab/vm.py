@@ -2,6 +2,7 @@
 """Offline QEMU virt runs. The physical r8q DTB must never be supplied to virt."""
 import argparse
 import contextlib
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 import re
@@ -38,6 +39,11 @@ def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=No
         "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
         "-device", "virtio-rng-device", "-kernel", str(kernel),
     ]
+    if "r8q.clock_test" in args.split():
+        # Reproduce a stale RTC on both launches of the isolated SNTP test.
+        epoch, = [arg.split("=", 1)[1] for arg in args.split() if arg.startswith("r8q.clock_epoch=")]
+        rtc = datetime.fromtimestamp(int(epoch) - 14400, tz=timezone.utc)
+        cmd += ["-rtc", f"base={rtc:%Y-%m-%dT%H:%M:%S},clock=vm"]
     if not reboot:
         cmd.append("-no-reboot")
     if root:

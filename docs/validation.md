@@ -386,6 +386,24 @@ rejected a truncated signature with error -61 and accepted the intact
 signature again. Both boots then passed association, DHCP, pinned SSH
 and disk checks. No physical RF or regulatory operation is implied.
 
+### Restoring time over simulated Wi-Fi
+
+The first [clock test](lab.md#recover-time-after-a-cold-start) passed in
+298 seconds. Using a fixed 2030 date produced filesystem time warnings.
+The temporary configuration file was also too restrictive for systemd.
+The revised test uses times in the recent past, readable time settings
+without secrets and orderly shutdown of the local SNTP responder.
+
+A 346-second repeat passed with no recurrence of those warnings. The
+guest detected an RTC four hours behind the simulated reference, then
+synchronized over Wi-Fi. After a complete guest shutdown, it recovered
+the saved lower bound before association. It then synchronized to a
+second simulated reference 30 minutes ahead of the first. Both launches
+passed the regulatory database and SSH checks. The VM reported
+`R8Q_CLOCK_BEHIND`, `R8Q_CLOCK_SYNCED`, `R8Q_CLOCK_FLOOR` and a second
+`R8Q_CLOCK_SYNCED` in order, followed by `R8Q_WIFI_CLOCK_ACCEPTED`.
+No physical RTC, real time source or production TLS connection was tested.
+
 ### Combined Wi-Fi and Tailscale outage
 
 The first [combined run](lab.md#ssh-through-tailscale-across-a-wi-fi-outage)

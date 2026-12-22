@@ -6,6 +6,8 @@ grep -aq linux,dummy-virt /sys/firmware/devicetree/base/compatible
 uname -r | grep -q -- '-r8q-wifi-lab$'
 ap=
 dhcp=
+clock_pid=
+clock_helper=/usr/local/libexec/r8q-lab-clock
 tunnel=
 if tr ' ' '\n' </proc/cmdline | grep -Fxq r8q.net_test; then
     tunnel=/usr/local/libexec/r8q-lab-tunnel
@@ -26,6 +28,11 @@ finish() {
             for service in "$unit" ssh.service systemd-networkd.service; do
                 systemctl show -p Id -p ActiveState -p Result "$service"
             done
+            if [ -x "$clock_helper" ]; then
+                journalctl -b -u systemd-timesyncd.service --no-pager -n 8 -o cat
+                date -u
+                stat -c %Y /var/lib/systemd/timesync/clock
+            fi
             ip -brief link
             ip -brief -4 address show dev wlan0
             wpa_cli -i wlan0 status | grep -E '^(wpa_state|key_mgmt|pairwise_cipher)='
@@ -35,6 +42,7 @@ finish() {
     fi
     if [ -n "$ap" ]; then kill "$ap"; wait "$ap"; fi
     if [ -n "$dhcp" ]; then kill "$dhcp"; wait "$dhcp"; fi
+    if [ -n "$clock_pid" ]; then kill "$clock_pid"; wait "$clock_pid"; fi
     journalctl --sync
     systemctl --no-block poweroff
     exit "$code"
@@ -68,6 +76,21 @@ ip -n observer link set lo up
 iw phy phy1 set netns name observer
 ip -n observer link set wlan1 up
 ip -n observer address add 192.168.78.1/30 dev wlan1
+if [ -x "$clock_helper" ]; then
+    stage=clock-initial
+    systemctl is-enabled --quiet systemd-timesyncd.service
+    systemctl is-active --quiet systemd-timesyncd.service
+    marker=$("$clock_helper" before)
+    report "$marker"
+    ip netns exec observer "$clock_helper" serve &
+    clock_pid=$!
+    for _ in $(seq 1 20); do
+        kill -0 "$clock_pid"
+        [ ! -e /run/r8q-clock-ready ] || break
+        sleep 1
+    done
+    [ -e /run/r8q-clock-ready ]
+fi
 stage=dhcp
 cat >/run/udhcpd.conf <<EOF
 start 192.168.78.2
@@ -115,6 +138,17 @@ connect() {
     /usr/local/libexec/r8q-lab-peer 192.168.78.2
 }
 connect
+if [ -n "$clock_pid" ]; then
+    stage=clock-sync
+    for _ in $(seq 1 100); do
+        [ ! -e /run/systemd/timesync/synchronized ] || break
+        sleep 1
+    done
+    [ -e /run/r8q-clock-served ]
+    [ "$(timedatectl show-timesync -p ServerAddress --value)" = 192.168.78.1 ]
+    marker=$("$clock_helper" after)
+    report "$marker"
+fi
 report R8Q_WIFI_SSH_OK
 if [ -e /r8q/wifi-seen ]; then
     stage=history

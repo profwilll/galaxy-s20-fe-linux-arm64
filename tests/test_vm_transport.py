@@ -91,6 +91,37 @@ class TransportTest(unittest.TestCase):
                     once.side_effect = bad
                     acceptance.wifi(disk)
 
+    def test_clock_uses_the_same_slow_rtc_twice_and_requires_a_new_sync(self):
+        flags = "r8q.lab r8q.wifi_test r8q.clock_test r8q.clock_epoch=1893456000"
+        args = vm.command(flags, kernel=Path(__file__))
+        self.assertEqual(args[args.index("-rtc") + 1], "base=2029-12-31T20:00:00,clock=vm")
+        for bad in (flags.split(" r8q.clock_epoch")[0], flags + " r8q.clock_epoch=1893456000"):
+            with self.assertRaises(ValueError):
+                vm.command(bad, kernel=Path(__file__))
+        self.assertNotIn("-rtc", vm.command("r8q.wifi_test", kernel=Path(__file__)))
+        self.assertNotIn("-netdev", args)
+        regdb = "R8Q_REGDB_REFUSED\nR8Q_REGDB_OK\n"
+        first = (regdb + "R8Q_CLOCK_BEHIND\nR8Q_CLOCK_SYNCED\nR8Q_WIFI_SSH_OK\n"
+                 "R8Q_WIFI_DOWN\nR8Q_WIFI_REJOINED\nR8Q_WIFI_DONE\n")
+        cold = (regdb + "R8Q_CLOCK_FLOOR\nR8Q_CLOCK_SYNCED\nR8Q_WIFI_SSH_OK\n"
+                "R8Q_WIFI_COLD_OK\nR8Q_WIFI_DONE\n")
+        with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
+              patch("builtins.print")):
+            disk = Path("/work/scratch.ext4")
+            once.side_effect = [first, cold]
+            with patch("time.time", return_value=1893459600):
+                acceptance.wifi(disk, clock=True)
+            self.assertEqual(check.call_count, 2)
+            for call in once.call_args_list:
+                self.assertIn("r8q.clock_test", call.args[1].split())
+                self.assertIn("r8q.clock_epoch=1893456000", call.args[1].split())
+            for bad in ([first.replace("R8Q_CLOCK_BEHIND", ""), cold],
+                        [first, cold.replace("R8Q_CLOCK_SYNCED", "")],
+                        [first, cold.replace("R8Q_CLOCK_FLOOR", "R8Q_CLOCK_BEHIND")]):
+                with self.subTest(logs=bad), self.assertRaises(RuntimeError):
+                    once.side_effect = bad
+                    acceptance.wifi(disk, clock=True)
+
     def test_tunnel_must_return_without_a_second_boot(self):
         markers = ["R8Q_REGDB_REFUSED", "R8Q_REGDB_OK", "R8Q_WIFI_SSH_OK",
                    "R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",

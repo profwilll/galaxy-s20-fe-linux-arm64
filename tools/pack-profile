@@ -8,7 +8,7 @@ key=${1:?lab public key}
 target=${2:?temporary output path}
 mode=${3:-base}
 [[ $target =~ ^/work/[a-zA-Z0-9._-]+\.ext4$ && ! -e $target && ! -L $target ]]
-[[ $mode == base || $mode == clients || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet ]]
+[[ $mode == base || $mode == clients || $mode == restore || $mode == usb || $mode == tailnet || $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]
 [[ $(wc -l < "$key") -eq 1 ]]
 grep -Eq '^ssh-ed25519 [A-Za-z0-9+/=]+ lab$' "$key"
 dir=$(mktemp -d /work/seed.XXXXXXXX)
@@ -51,7 +51,7 @@ elif [[ $mode == usb ]]; then
     install -m 0644 /repo/lab/guest/r8q-lab-usb.service "$units/"
     install -Dm 0755 /repo/lab/guest/usb-networkd "$root/usr/local/libexec/r8q-lab-usb"
     install -Dm 0755 /repo/lab/guest/peer-ssh "$root/usr/local/libexec/r8q-lab-peer"
-elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
+elif [[ $mode == wifi || $mode == wifi-tailnet || $mode == wifi-clock ]]; then
     /repo/tests/wifi-kernel.sh /work/wifi-kernel
     (cd /sources && sha256sum -c --strict /repo/lab/regdb.sha256)
     read -r _ package </repo/lab/regdb.sha256
@@ -61,7 +61,9 @@ elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
     done
     install -Dm 0644 "$dir/db/usr/share/doc/wireless-regdb/copyright" \
         "$root/usr/share/doc/wireless-regdb/copyright"
-    if [[ $mode == wifi-tailnet ]]; then
+    if [[ $mode == wifi-clock ]]; then
+        install -Dm 0755 /repo/lab/guest/clock-source "$root/usr/local/libexec/r8q-lab-clock"
+    elif [[ $mode == wifi-tailnet ]]; then
         file -b /work/go/control-arm64 | grep -q 'ARM aarch64'
         install -Dm 0755 /work/go/control-arm64 "$root/usr/local/libexec/r8q-lab-control"
         install -Dm 0755 /repo/lab/guest/session-test "$root/usr/local/libexec/r8q-lab-session"

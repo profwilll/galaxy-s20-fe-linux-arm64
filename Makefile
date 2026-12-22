@@ -69,6 +69,11 @@ verify-regdb:
 	tools/fetch regdb
 	tools/builder tools/verify-regdb
 
+.PHONY: vm-wifi-clock
+vm-wifi-clock: health verify-regdb
+	tools/fetch server
+	tools/builder python3 lab/acceptance.py --wifi-clock
+
 vm-wifi: health verify-regdb
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --wifi

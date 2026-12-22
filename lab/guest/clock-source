@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+"""Small synthetic SNTP clock, bound only to the VM's isolated access point."""
+import os
+from pathlib import Path
+import signal
+import socket
+import struct
+import sys
+import time
+
+NS = 1_000_000_000
+
+
+def allowed(board, flags, release):
+    return (b"linux,dummy-virt" in board.split(b"\0") and
+            {"r8q.lab", "r8q.wifi_test", "r8q.clock_test"} <= set(flags.split()) and
+            release.endswith("-r8q-wifi-lab"))
+
+
+def answer(request, source, now_ns):
+    if source != "192.168.78.2" or len(request) != 48:
+        return None
+    version = (request[0] >> 3) & 7
+    if version not in (3, 4) or request[0] & 7 != 3:
+        return None
+    sec, ns = divmod(now_ns, NS)
+    stamp = (((sec + 2_208_988_800) & 0xFFFFFFFF) << 32) + (ns << 32) // NS
+    origin = int.from_bytes(request[40:])
+    return struct.pack("!BBbbII4sQQQQ", version << 3 | 4, 2, 5, -15, 0, 655,
+                       socket.inet_aton("192.0.2.1"), (stamp - (1 << 32)) % (1 << 64), origin, stamp, stamp)
+
+
+def check_time(epoch, cold, synced, now, saved):
+    if synced:
+        reference = epoch + (1800 if cold else 0)
+        if reference <= saved <= now < reference + 1200:
+            return "R8Q_CLOCK_SYNCED"
+    elif cold:
+        if epoch <= saved <= now < epoch + 1800:
+            return "R8Q_CLOCK_FLOOR"
+    elif epoch - 14400 <= now < epoch - 12600:
+        return "R8Q_CLOCK_BEHIND"
+    raise ValueError("Unexpected guest time or saved synchronization watermark")
+
+
+def main():
+    flags = Path("/proc/cmdline").read_text()
+    if not allowed(Path("/sys/firmware/devicetree/base/compatible").read_bytes(),
+                   flags, os.uname().release):
+        raise SystemExit("Clock test requires the emulated Wi-Fi guest")
+    epoch, = [int(arg.split("=", 1)[1]) for arg in flags.split() if arg.startswith("r8q.clock_epoch=")]
+    cold = Path("/r8q/wifi-seen").exists()
+    if sys.argv[1:] in (["before"], ["after"]):
+        saved = Path("/var/lib/systemd/timesync/clock")
+        synced = Path("/run/systemd/timesync/synchronized").exists()
+        if synced != (sys.argv[1] == "after"):
+            raise SystemExit("Unexpected timesyncd marker")
+        stamp = int(saved.stat().st_mtime) if saved.exists() else 0
+        print(check_time(epoch, cold, synced, int(time.time()), stamp))
+        return
+    if sys.argv[1:] != ["serve"] or os.path.samefile("/proc/self/ns/net", "/proc/1/ns/net"):
+        raise SystemExit("Clock source requires the isolated observer namespace")
+    # Only synthetic time travels on this link. No clock-setting syscall.
+    start = time.monotonic_ns()
+    epoch += 1800 if cold else 0
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wlan1\0")
+        sock.bind(("192.168.78.1", 123))
+        Path("/run/r8q-clock-ready").touch()
+        sock.settimeout(180)
+        while time.monotonic_ns() - start < 600 * NS:
+            request, peer = sock.recvfrom(49)
+            reply = answer(request, peer[0], epoch * NS + time.monotonic_ns() - start)
+            if reply is not None:
+                sock.sendto(reply, peer)
+                Path("/run/r8q-clock-served").touch()
+
+
+if __name__ == "__main__":
+    main()

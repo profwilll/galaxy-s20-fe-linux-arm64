@@ -408,6 +408,39 @@ radio power sequencing, the correct PCI device and board data, current
 regulatory data for the deployment, physical range and interference tests, power management and
 reconnection tests with a real network. Do not deploy these test files.
 
+## Recover time after a cold start
+
+After `make rootfs`, `make kernel` and `make wifi-kernel`, run
+`make vm-wifi-clock`. Only this isolated profile unmasks and enables
+[systemd-timesyncd](https://manpages.debian.org/trixie/systemd-timesyncd/systemd-timesyncd.service.8.en.html).
+The [lab setup](../lab/guest/wifi-setup) supplies a single SNTP source and
+clears the fallback list. There is no path to the public NTP pool or to
+the workstation's time service. The guest clock is disposable.
+
+1. The controller places the initial synthetic time one hour behind its
+   own clock. It starts both VMs with the same stale RTC, four hours
+   behind that reference. On first boot the guest must see the stale
+   value before the access point starts (`R8Q_CLOCK_BEHIND`).
+2. The [synthetic SNTP peer](../lab/guest/clock-source) binds only the
+   simulated access point and responds to requests from the station.
+   It uses the [NTP timestamp fields](https://www.rfc-editor.org/rfc/rfc5905#section-7.3)
+   and advances a synthetic UTC value using monotonic time. The client
+   must select this server, obtain a fresh synchronization and update
+   `/var/lib/systemd/timesync/clock` within the expected interval.
+3. After an outage, reconnection and orderly shutdown, a second QEMU
+   process starts with the old RTC. Before network access, require a
+   recovered clock at least as recent as the saved file mtime and no
+   current-boot synchronization marker (`R8Q_CLOCK_FLOOR`).
+4. On this launch, advance the synthetic source by another 30 minutes.
+   Require a new reply, updated saved timestamp and a fresh
+   `/run/systemd/timesync/synchronized` marker. Expect `R8Q_CLOCK_SYNCED`
+   on each boot and `R8Q_WIFI_CLOCK_ACCEPTED` after the filesystem check.
+
+A restored lower bound can be stale. Require trusted time before relying
+on TLS or scheduled work. The fixture does not test an authenticated time
+source, PMIC behavior, a real clock offset or RTC retention on a Galaxy.
+Never use its SNTP responder as a time service.
+
 ## SSH through Tailscale across a Wi-Fi outage
 
 With the base kernel, Wi-Fi kernel and Debian disk available, run

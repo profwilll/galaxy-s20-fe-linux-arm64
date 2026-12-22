@@ -55,9 +55,9 @@ def profile(image, key, mode, *, board=False):
                        "R8Q_SEED_OK"]
             require_markers(console, markers)
             print(*markers[:-1], sep="\n", flush=True)
-        elif mode in ("wifi", "wifi-tailnet"):
-            vm.once("wifi-seed", "init=/r8q/seed r8q.seed r8q.wifi_test", "R8Q_SEED_OK",
-                    1200, root=image, profile=name)
+        elif mode in ("wifi", "wifi-tailnet", "wifi-clock"):
+            flags = "init=/r8q/seed r8q.seed r8q.wifi_test"
+            vm.once("wifi-seed", flags, "R8Q_SEED_OK", 1200, root=image, profile=name)
         else:
             vm.once("seed", "init=/r8q/seed r8q.seed", "R8Q_SEED_OK", 1200, root=image,
                     profile=name, kernel=vm.BOARD_KERNEL if board else vm.KERNEL)
@@ -77,8 +77,11 @@ def usb_managed(image):
     vm.check_disk(image)
 
 
-def wifi(image, *, tunnel=False):
+def wifi(image, *, tunnel=False, clock=False):
     flags = "r8q.lab r8q.wifi_test net.ifnames=0 systemd.show_status=0"
+    if clock:
+        # Leave all synthetic dates behind real time, including the second sync.
+        flags += f" r8q.clock_test r8q.clock_epoch={int(time.time()) - 3600}"
     if tunnel:
         flags += " r8q.net_test"
         plan = [("tailnet", ["R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",
@@ -90,7 +93,11 @@ def wifi(image, *, tunnel=False):
     for stage, events in plan:
         console = vm.once(f"wifi-{stage}", flags, "R8Q_WIFI_DONE", 1200, root=image,
                           kernel=WORK / "wifi-kernel/arch/arm64/boot/Image")
-        markers = ["R8Q_REGDB_REFUSED", "R8Q_REGDB_OK", "R8Q_WIFI_SSH_OK", *events, "R8Q_WIFI_DONE"]
+        markers = ["R8Q_REGDB_REFUSED", "R8Q_REGDB_OK"]
+        if clock:
+            markers += ["R8Q_CLOCK_FLOOR" if stage == "cold" else "R8Q_CLOCK_BEHIND",
+                        "R8Q_CLOCK_SYNCED"]
+        markers += ["R8Q_WIFI_SSH_OK", *events, "R8Q_WIFI_DONE"]
         require_markers(console, markers)
         print(*markers[:-1], sep="\n", flush=True)
         vm.check_disk(image)
@@ -301,7 +308,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     profile_type = parser.add_mutually_exclusive_group()
     profile_type.add_argument("--clients", action="store_true")
-    for name in ("usb", "tailnet", "wifi", "wifi-tailnet"):
+    for name in ("usb", "tailnet", "wifi", "wifi-tailnet", "wifi-clock"):
         profile_type.add_argument("--" + name, action="store_const", dest="transport", const=name)
     parser.add_argument("--board", action="store_true", help="use the experimental board Image on virt")
     parser.add_argument("--minutes", type=int, default=0)
@@ -324,7 +331,8 @@ def main():
                 if args.transport == "usb":
                     usb_managed(image)
                 if args.transport.startswith("wifi"):
-                    wifi(image, tunnel=args.transport == "wifi-tailnet")
+                    wifi(image, tunnel=args.transport == "wifi-tailnet",
+                         clock=args.transport == "wifi-clock")
                 tag = args.transport.upper().replace("-", "_")
                 print(f"R8Q_{tag}_ACCEPTED", flush=True)
                 return 0
