@@ -7,6 +7,50 @@ checkout. It does not read application environments, Git remotes, Wi-Fi
 profiles, account tokens or the contents of other repositories. Keep the JSON
 local. Finding a binary on PATH does not validate a login or remote provider.
 
+## Review project dependencies privately
+
+An optional second pass reads **only** top-level `package.json`,
+`package-lock.json` and `pyproject.toml` files inside immediate Git
+directories. It checks a few other names for existence. Run with Python
+3.11+ in a trusted local workspace. No commands from projects run.
+
+```sh
+umask 077
+mkdir -p .local/host
+python3 tools/project_audit.py --projects /path/to/projects >.local/host/projects.json
+```
+
+The default output contains no directory names, package names, version
+ranges, scripts or URLs. Use `--names` only for a private migration list.
+Rows are numbered in directory name order and can change between runs.
+Linked projects are skipped. Linked manifests, malformed input, files
+over 8 MiB and unsupported locks need review. Keep both reports private.
+
+* Check `root_excluded` and `excluded_other` first. These flag explicit
+  platform conflicts for Linux, arm64 and glibc. Revisit any
+  `npm-shrinkwrap.json`, workspaces, links and missing locks manually.
+* [Lockfile metadata](https://docs.npmjs.com/cli/v10/configuring-npm/package-lock-json/)
+  describes installed locations. Counts include development entries
+  and repeated versions. `excluded_optional` counts entries with an
+  explicit optional flag. `mentions_arm64` includes other operating
+  systems. Neither establishes a working replacement.
+* The [npm platform selectors](https://github.com/npm/cli/blob/v10.9.4/node_modules/npm-install-checks/lib/index.js#L25-L78)
+  can exclude packages explicitly. A matching selector says nothing
+  about native artifacts, engine versions or whether an installation
+  script is safe. Inspect those before enabling any scripts.
+* Review [Python metadata](https://packaging.python.org/en/latest/specifications/pyproject-toml/),
+  actual locks, build backends and wheel availability separately.
+  Missing or dynamic dependencies can require inspecting additional files.
+  The scanner does not parse requirement strings or resolve versions.
+
+The initial workstation pass found six v3 npm locks. Among 2,993 non-root
+entries, 381 had platform selectors. All 341 exclusions were explicitly
+optional and 16 entries declared install scripts. No root manifest excluded
+the target. The two declared root Node version ranges allowed the lab
+version on manual review. Both Python manifests allowed Python 3.13 and
+listed 16 direct dependencies in total. These are aggregate observations.
+No application was installed or signed into a service.
+
 ## Source and target
 
 The reference host is Ubuntu 26.04.1 LTS x86-64 with systemd, OpenSSH,
