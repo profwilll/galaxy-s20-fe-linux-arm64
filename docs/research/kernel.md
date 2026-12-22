@@ -4,7 +4,8 @@ Source review on 2026-12-22. **Build upstream Linux first. Keep handset boot exp
 
 ## Identify the board before selecting a boot path
 
-[LineageOS variant 1][variant] lists SM-G780G and SM-G780G/DS. Its [variant table][models] maps SM-G780G to `r8qxx` and SM-G781B to `r8qxxx`. Both report `r8q`. [The selector][selector] reads `ro.boot.em.model`. Match the model, bootloader prefix, product, SoC and physical label. Check the board revision against the [Samsung overlays][overlays] before reusing wiring. A dual-SIM property alone cannot establish the retail suffix.
+[LineageOS variant 1][variant] and its [pinned model record][variant-data]
+list SM-G780G and SM-G780G/DS. The record specifies Android 13 firmware. Its [variant table][models] maps SM-G780G to `r8qxx` and SM-G781B to `r8qxxx`. Both report `r8q`. [The selector][selector] reads `ro.boot.em.model`. Match the model, bootloader prefix, product, SoC and physical label. Check the board revision against the [Samsung overlays][overlays] before reusing wiring. A dual-SIM property alone cannot establish the retail suffix.
 
 [LineageOS installation][install] requires **stock Android 13**. The [device requirement][min] and [OTA assertion][ota] invoke a [check of the fourth character from the end][check] of `ro.boot.bootloader` against `E`. A suffix of `CVJ1` yields `C` and fails. This check applies to the reviewed LineageOS build. Samsung rollback enforcement and native Linux firmware compatibility require separate verification.
 
@@ -37,6 +38,7 @@ limits of the MAX77705 implementation already present in mainline.
 Preserve per-file terms. The [r8q-arch repository license][license] is GPLv3. Its [board DTS][arch-wlan] declares GPL-2.0-only. The LineageOS board makefiles carry Apache-2.0 headers. Track patches individually and keep firmware and device-specific data outside source control. The [Samsung source portal][samsung] returned HTTP 403 during this review. A source archive matching the stock build remains unverified.
 
 [variant]: https://wiki.lineageos.org/devices/r8q/variant1/
+[variant-data]: https://github.com/LineageOS/lineage_wiki/blob/e3b096394e48312cc297a5635c23c72631affac4/_data/devices/r8q_variant1.yml
 [install]: https://wiki.lineageos.org/devices/r8q/install/variant1/
 [models]: https://github.com/LineageOS/android_device_samsung_r8q/blob/7ef03ed1197a932ecb0c11924ceae2766552d137/libinit/libinit_samsung_r8q.cpp
 [selector]: https://github.com/LineageOS/android_device_samsung_r8q/blob/7ef03ed1197a932ecb0c11924ceae2766552d137/libinit/libinit_variant.cpp
