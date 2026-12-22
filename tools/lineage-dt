@@ -2,8 +2,14 @@
 # Build data-only downstream DT references. No Android firmware or OEM build scripts.
 set -euo pipefail
 umask 077
-cd /sources/lineage-dt
-sha256sum --quiet -c /repo/kernel/lineage.sha256
+profile=${1:-lineage}
+case "$profile" in
+    lineage) output=/work/reference ;;
+    aucb) output=/work/aucb ;;
+    *) echo 'Expected lineage or aucb' >&2; exit 2 ;;
+esac
+cd "/sources/$profile-dt"
+sha256sum --quiet -c "/repo/kernel/$profile.sha256"
 tmp=$(mktemp -d /work/ref.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 tree=arch/arm64/boot/dts
@@ -21,12 +27,18 @@ compile() {
 compile "$tree/vendor/qcom/kona-v2.1.dts" kona-v2.1.dtb
 for rev in 03 06; do
     overlay=kona-sec-r8q-eur-overlay-r$rev
-    compile "$tree/samsung/r8q/$overlay.dts" "$overlay.dtbo"
+    if [[ $profile == lineage ]]; then
+        compile "$tree/samsung/r8q/$overlay.dts" "$overlay.dtbo"
+    else
+        # These DTS files already carry symbols, fixups and local fixups.
+        dtc -I dts -O dtb -a 4 -o "$tmp/$overlay.dtbo" "$tree/samsung/r8q/$overlay.dts" \
+            2>"$tmp/$overlay.warnings"
+    fi
     nice -n 12 fdtoverlay -i "$tmp/kona-v2.1.dtb" -o "$tmp/candidate-$rev.dtb" "$tmp/$overlay.dtbo"
     dtc -I dtb -O dts -o /dev/null "$tmp/candidate-$rev.dtb" 2>"$tmp/candidate-$rev.warnings"
 done
-/repo/tests/reference.sh "$tmp"
-/repo/tests/reference-negative.sh "$tmp"
+/repo/tests/reference.sh "$tmp" "$profile"
+/repo/tests/reference-negative.sh "$tmp" "$profile"
 (
     cd "$tmp"
     dtc --version
@@ -34,6 +46,6 @@ done
     sha256sum ./*.dtb ./*.dtbo >SHA256SUMS
     cat SHA256SUMS
 )
-mkdir -p /work/reference
-mv "$tmp"/* /work/reference/
+mkdir -p "$output"
+mv "$tmp"/* "$output/"
 echo 'R8Q_REFERENCE_OK. Offline reference only. Do not install or flash.'

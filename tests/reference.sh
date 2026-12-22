@@ -2,6 +2,8 @@
 # Observe two downstream reference candidates. These checks cannot select a handset DTBO.
 set -euo pipefail
 out=${1:?reference directory}
+profile=${2:-lineage}
+[[ $profile == lineage || $profile == aucb ]]
 cd "$out"
 query() {
     fdtget -t u "$tree" "$1" "$2"
@@ -29,7 +31,16 @@ for revision in 03 06; do
     pins=$(query "$(symbol tlmm)" phandle)
     rail=$(query "$(symbol pm8150_s6)" phandle)
     match "$wlan" wlan-en-gpio "$pins 90 0"
-    match "$wlan" qcom,bt-en-gpio "$pins 76 0"
+    if [[ $profile == lineage ]]; then
+        match "$wlan" qcom,bt-en-gpio "$pins 76 0"
+    else
+        # The historical WLAN node lacks this cross-reference. Check Bluetooth below.
+        properties=$(fdtget -p "$tree" "$wlan")
+        if grep -Fxq qcom,bt-en-gpio <<<"$properties"; then
+            echo "Unexpected historical WLAN Bluetooth cross-reference" >&2
+            exit 1
+        fi
+    fi
     match "$wlan" qcom,wlan-rc-num 0
     match "$wlan" vdd-wlan-dig-supply "$rail"
     match "$bt" qca,bt-reset-gpio "$pins 76 0"

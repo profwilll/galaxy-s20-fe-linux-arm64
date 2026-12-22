@@ -68,6 +68,12 @@ reference-dt:
 	tools/fetch-reference
 	tools/builder tools/lineage-dt
 
+.PHONY: downstream-history
+downstream-history: reference-dt
+	tools/fetch-reference aucb
+	tools/builder tools/lineage-dt aucb
+	tools/builder python3 tools/reference_delta.py
+
 wifi-kernel:
 	tools/fetch kernel
 	tools/builder tools/kernel --wifi-lab

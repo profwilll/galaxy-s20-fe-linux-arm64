@@ -117,6 +117,25 @@ The cross-build, diskless boot and simulated panic evidence passed in
 digests, builder manifest and independently installed Debian manifest
 passed `make verify-artifacts` (eight comparisons).
 
+### Historical kernel configuration and memory
+
+The [two-source build](research/lineage-dt.md#compare-a-historical-419113-source-tree)
+produced distinct AUCB r03 and r06 overlay files. Both merged DTBs in
+that historical tree had SHA-256
+`8a5e0704af3bae7b970daaf474b520fbec0d26a41b53397f65da84d346cd0587`.
+DTC reported 355 warnings for the base, 726 and 728 for the overlays
+and 328 per merged tree. The LineageOS digests were reproduced separately.
+Mutating a board ID or WLAN enable pin failed the checks in each tree.
+Adding a newer Bluetooth cross-reference also failed in the older tree.
+
+The [configuration comparison](research/lineage-dt.md#check-a-saved-stock-configuration)
+matched all 38 selected switches in the post-rehearsal Android report
+against the historical EUR defconfig. Despite that match, the historical
+tree reserves 69,210,112 bytes outside the newer fixed ranges. LineageOS
+reserves 81,920 bytes outside the older ranges. The dynamic WLAN request
+also changed. Neither set of ranges can establish the actual firmware
+handoff. The mirror's provenance and the exact CVJ1 trees remain unverified.
+
 ### Synthetic AP and device-tree selection
 
 The [direct AP comparison](hardware.md#read-the-two-inputs-directly-from-an-ap-archive)

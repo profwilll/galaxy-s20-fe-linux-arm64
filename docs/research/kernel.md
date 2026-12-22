@@ -58,6 +58,12 @@ limits of the MAX77705 implementation already present in mainline.
 
 Preserve per-file terms. The [r8q-arch repository license][license] is GPLv3. Its [board DTS][arch-wlan] declares GPL-2.0-only. The LineageOS board makefiles carry Apache-2.0 headers. Track patches individually and keep firmware and device-specific data outside source control. The [Samsung source portal][samsung] returned HTTP 403 during this review. A source archive matching the stock build remains unverified.
 
+The [older AUCB comparison](lineage-dt.md#compare-a-historical-419113-source-tree)
+shows why a matching 4.19.113 release and a matching subset of configuration
+flags are insufficient. The two downstream trees disagree on fixed
+reservations and WLAN memory requirements. Do not transfer their memory
+maps to the upstream tree.
+
 [variant]: https://wiki.lineageos.org/devices/r8q/variant1/
 [variant-data]: https://github.com/LineageOS/lineage_wiki/blob/e3b096394e48312cc297a5635c23c72631affac4/_data/devices/r8q_variant1.yml
 [install]: https://wiki.lineageos.org/devices/r8q/install/variant1/

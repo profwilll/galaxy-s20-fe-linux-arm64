@@ -141,3 +141,86 @@ physical test, reconcile these ranges against the selected stock trees and
 the boot chain's final handoff. Check the locations and sizes of the kernel,
 initramfs and DTB against that evidence. Never import the union of the
 ranges as a workaround or reclaim a region because a DSP is disabled.
+
+## Compare a historical 4.19.113 source tree
+
+A [third-party source mirror](https://github.com/ASKSAP/android_kernel_samsung_r8q/commit/f823c51ab5fc1ebeb5d504b35878c769896d6780)
+attributes its [4.19.113 tree](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/Makefile#L1-L5)
+to G780GXXU1AUCB. The repository description also uses a conflicting
+5G label. Treat this as a historical reference with unverified provenance.
+The handset's actual build is **G780GXXS3CVJ1**. Do not install or seek a
+downgrade to the earlier release.
+
+After `make builder`, run `make downstream-history`. It builds the
+LineageOS reference above, then fetches a separate sparse checkout with
+[65 pinned files](../../kernel/aucb.sha256) and a checked camera include
+link. The camera description is a dependency of the historical Kona
+base. No camera software runs. This second set already contains flattened
+overlay sources including their symbol and relocation tables. The test
+compiles those two files directly with dtc, then applies each one to
+**its own tree's** Kona v2.1 base. It never mixes the kernel trees.
+
+* The [historical EUR list](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/Makefile#L28-L38)
+  contains revisions 00 through 07. The two selected overlays are
+  distinct but again produce identical merged files within that source
+  tree. Their SHA-256 differs from the LineageOS output.
+* The [historical WLAN node](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/vendor/qcom/kona.dtsi#L4708-L4718)
+  carries a QCA6490 compatible, while the [build configuration](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/configs/vendor/r8q_eur_open_defconfig#L2284-L2292)
+  selects QCA6390. The WLAN enable GPIO remains 90. Unlike the newer
+  reference the historical WLAN node lacks `qcom,bt-en-gpio`. The
+  Bluetooth node itself still references GPIO 76. Do not infer radio
+  identity or a complete power sequence from those observations.
+* The merged candidates agree on the UFS path, both charger addresses,
+  the tested interrupt wiring and the four ramoops sizes. The
+  [negative controls](../../tests/reference-negative.sh) also check that
+  an unexpected Bluetooth cross-reference on the older WLAN node fails
+  the historical test.
+
+### How reserved memory changed
+
+[The comparison](../../tools/reference_delta.py) writes
+`.local/work/downstream-delta.json`. It compares the unions of fixed
+intervals and records differences in dynamic requests separately. It
+requires each revision pair to give the same result. These ranges are
+exclusive to one of the two merged downstream trees.
+
+| Source | Start inclusive | End exclusive | Description |
+| --- | --- | --- | --- |
+| AUCB | `0x90a00000` | `0x94a00000` | Additional [CDSP secure heap](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L8335-L8344) |
+| AUCB | `0x9fb00000` | `0x9fb01000` | [HDM](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L8190-L8198), immediately above ramoops |
+| AUCB | `0xb0200000` | `0xb0400000` | [RKP](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L8176-L8185) |
+| LineageOS | `0x80880000` | `0x80894000` | XBL/UEFI log |
+
+The historical tree has 29 fixed reservations. Its three exclusive
+ranges total 69,210,112 bytes. The newer tree has 28 fixed reservations
+and 81,920 exclusive bytes. Both contain 13 dynamic requests. The
+one changed request is the reusable WLAN region, [24 MiB in AUCB](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/vendor/qcom/kona.dtsi#L569-L576)
+and 28 MiB in the LineageOS reference.
+
+The [173 MiB RDX reservation](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L8155-L8160)
+has `no-ship` in both trees. In the earlier source, ARM64
+[scans reserved memory](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/mm/init.c#L588-L599)
+during early initialization. The [EUR configuration](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/configs/vendor/r8q_eur_open_defconfig#L5961-L5971)
+selects [Samsung's debug reset code](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/drivers/samsung/debug/Makefile#L21-L26).
+A [later initialization step](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/drivers/samsung/debug/sec_debug_user_reset.c#L465-L512)
+looks up this region and may release it if debugging is disabled.
+This code requires the node to have survived bootloader changes.
+A possible release during Linux initialization cannot establish that
+the range is free at entry. Neither source tells us what the stock
+bootloader hands off to this particular device.
+
+### Check a saved stock configuration
+
+Run this after the source fetch, on the workstation, with a private
+[stock report](../hardware.md#repeat-the-read-only-probe).
+
+```sh
+python3 tools/compare_config.py .local/device/after.json
+```
+
+[The script](../../tools/compare_config.py) checks the expected defconfig
+digest and compares only the probe's selected switches, without ADB.
+It requires a matching-model report with locked, green verified boot.
+Unknown or changed switches return status 2. A full match only covers
+the inspected switches. Kernel patches, hardware, firmware, module ABI,
+power control and final memory layout remain separate checks.

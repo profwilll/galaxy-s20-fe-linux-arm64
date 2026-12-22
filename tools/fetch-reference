@@ -3,18 +3,33 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-rev=9ac73d6d2540da4708564b26e6e8a800136523e4
-repo=https://github.com/LineageOS/android_kernel_samsung_sm8250.git
 root=$PWD
-dest=$root/.local/sources/lineage-dt
+profile=${1:-lineage}
+case "$profile" in
+    lineage)
+        rev=9ac73d6d2540da4708564b26e6e8a800136523e4
+        repo=https://github.com/LineageOS/android_kernel_samsung_sm8250.git
+        link=include/dt-bindings/input/linux-event-codes.h
+        expected=../../uapi/linux/input-event-codes.h
+        ;;
+    aucb)
+        rev=f823c51ab5fc1ebeb5d504b35878c769896d6780
+        repo=https://github.com/ASKSAP/android_kernel_samsung_r8q.git
+        link=arch/arm64/boot/dts/vendor/qcom/camera
+        expected=../../camera-devicetree
+        ;;
+    *) echo 'Expected lineage or aucb' >&2; exit 2 ;;
+esac
+manifest=$root/kernel/$profile.sha256
+dest=$root/.local/sources/$profile-dt
 mkdir -p .local/sources
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 check_tree() {
     (
         cd "$1"
         [[ $(git rev-parse HEAD) == "$rev" ]]
-        [[ $(readlink include/dt-bindings/input/linux-event-codes.h) == ../../uapi/linux/input-event-codes.h ]]
-        sha256sum -c --quiet "$root/kernel/lineage.sha256"
+        [[ $(readlink "$link") == "$expected" ]]
+        sha256sum -c --quiet "$manifest"
     )
 }
 if [[ -d $dest && ! -L $dest ]]; then
@@ -29,7 +44,8 @@ git -C "$tmp" remote add origin "$repo"
 git -C "$tmp" config remote.origin.promisor true
 git -C "$tmp" config remote.origin.partialclonefilter blob:none
 git -C "$tmp" fetch --filter=blob:none --no-tags --depth=1 origin "$rev"
-awk '{print "/" $2}' kernel/lineage.sha256 | git -C "$tmp" sparse-checkout set --no-cone --stdin
+{ awk '{print "/" $2}' "$manifest"; printf '/%s\n' "$link"; } |
+    git -C "$tmp" sparse-checkout set --no-cone --stdin
 git -C "$tmp" checkout --detach "$rev"
 check_tree "$tmp"
 mv -T "$tmp" "$dest"
