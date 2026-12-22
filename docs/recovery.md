@@ -93,6 +93,38 @@ parse failure, checksum failure or size mismatch. Never force, skip checks,
 erase NAND, switch sales code, edit archives or write donor EFS, persist or
 modem calibration data. Refer uncertain cases to Samsung.
 
+### Additional offline checks
+
+From the repository, point the inventory tool at **four separate local files**
+from one release. Keep the files in a private directory and store the output
+privately. Double-check shell expansion before proceeding.
+
+```sh
+umask 077
+mkdir -p .local/device
+kit=/absolute/private/stock-directory
+python3 tools/inspect_stock.py "$kit"/BL_*.tar.md5 "$kit"/AP_*.tar.md5 \
+    "$kit"/CP_*.tar.md5 "$kit"/CSC_*.tar.md5 >.local/device/restore-inventory.json
+```
+
+The [inspector](../tools/inspect_stock.py) has no device or network interface.
+It streams hashes and reads regular tar headers without extracting members.
+It accepts one ordinary md5sum-style footer per archive. It rejects unrecognized
+footer layouts, nonstandard tar extensions, links, ambiguous names, path
+escapes, duplicate roles and mismatched model or AP/BL names. It flags missing
+core images, protected partitions, userdata, embedded PITs and download lists
+whose filtering needs review. See [the upstream package reader](https://github.com/topjohnwu/samloader-rs/blob/f7cc0e4020e0f1cab00f89e5a4375eebf6c57ed2/odin/src/firmware/package.rs)
+for the behavior that motivates these checks.
+
+Exit 2 means stop and inspect the report. Exit 0 means **manual review still
+required**. Only synthetic fixtures have been exercised. Many legitimate
+archives will be flagged, including those with a PIT. Leave them unmodified.
+Compare every member and its uncompressed size against a trusted partition
+map. The inspector cannot establish a Samsung signature, sales region,
+anti-rollback acceptance, decompression, image validity or recoverability.
+A matching MD5 footer is only a corruption check. Neither exit status grants
+write authorization.
+
 ## Choose the appropriate recovery path
 
 Every firmware update or write, unlock, wipe, partition change and relock
