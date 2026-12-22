@@ -14,8 +14,7 @@ import uuid
 import vm
 
 WORK = vm.WORK
-SERVICES = "ssh tailscaled systemd-networkd r8q-health.timer r8q-job@canary"
-JOB = "r8q-job@canary.service"
+VERIFY = "/usr/local/libexec/r8q-lab-check-state"
 
 
 def keygen(path):
@@ -100,32 +99,29 @@ class Client:
     def check_services(self):
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
-            status = self.request(f"systemctl is-active {SERVICES}")
-            if status.stdout.split() == ["active"] * len(SERVICES.split()):
+            status = self.request(f"{VERIFY} {self.boot}")
+            if status.returncode == 0:
                 break
-            time.sleep(3)
+            if "unexpected reboot" in status.stderr:
+                raise RuntimeError("Unexpected reboot during service startup")
+            time.sleep(5)
         else:
-            raise RuntimeError(f"Some services failed to start: {status.stdout}")
+            raise RuntimeError(f"Services failed to become ready: {status.stderr[-400:]}")
         self.shell("test $(id -u) -ne 0; test $(uname -m) = aarch64; "
-                   "test $(cat /proc/1/comm) = systemd; test -c /dev/net/tun; "
-                   "ip link show tailscale0 >/dev/null; "
-                   "systemctl is-enabled ssh tailscaled r8q-health.timer r8q-job@canary >/dev/null")
+                   "test $(cat /proc/1/comm) = systemd")
         # Keep tailnet metadata out of results. This VM must never log into a real account.
         backend = self.shell(
             """tailscale status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["BackendState"])'"""
         )
         if backend != "NeedsLogin":
             raise RuntimeError("Unexpected Tailscale state in isolated guest")
-        self.shell(f"journalctl -b -u {JOB} --no-pager -o cat | grep -q R8Q_EXPECTED_FAILURE; "
-                   f"test $(systemctl show {JOB} -p NRestarts --value) -ge 1")
         print("Active services, TUN, unauthenticated Tailscale and restart verified.", flush=True)
 
     def checkpoint(self):
-        output = self.shell(f"journalctl -b -u {JOB} --no-pager -o cat | grep R8Q_JOB_OK | tail -1")
-        match = re.fullmatch(r"R8Q_JOB_OK runs=([0-9]+) result=333383335000", output)
-        if not match or int(match[1]) <= self.runs:
-            raise RuntimeError(f"Job failed to advance beyond {self.runs}: {output!r}")
-        self.runs = int(match[1])
+        state = json.loads(self.shell(f"{VERIFY} {self.boot}"))
+        if state["runs"] <= self.runs:
+            raise RuntimeError("Job failed to advance between observations")
+        self.runs = state["runs"]
         record = json.loads(self.shell("r8q-health --check"))
         if record["arch"] != "aarch64" or record["verified_bytes"] != 4194304:
             raise RuntimeError("Guest RAM check failed")

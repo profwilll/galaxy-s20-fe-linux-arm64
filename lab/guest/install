@@ -13,8 +13,12 @@ install -m 0600 -o operator -g r8q-shell /mnt/client.pub /home/operator/.ssh/aut
 ssh-keygen -q -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N '' -C lab
 install -d -m 0755 /run/sshd
 /usr/sbin/sshd -t
-/usr/sbin/sshd -T | grep -qx 'permitrootlogin no'
-/usr/sbin/sshd -T | grep -qx 'authenticationmethods publickey'
+effective=$(/usr/sbin/sshd -T)
+for setting in 'permitrootlogin no' 'authenticationmethods publickey' \
+               'passwordauthentication no' 'kbdinteractiveauthentication no' \
+               'allowusers operator' 'permitemptypasswords no' 'allowagentforwarding no'; do
+    printf '%s\n' "$effective" | grep -Fxq "$setting"
+done
 install -d -m 2755 -g systemd-journal /var/log/journal
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 echo '/dev/vda / ext4 defaults,noatime 0 1' >/etc/fstab
@@ -24,5 +28,7 @@ systemctl --root=/ enable ssh.service systemd-networkd.service systemd-resolved.
 # QEMU is deliberately offline. Do not depend on network time or apt mirrors.
 systemctl --root=/ mask systemd-timesyncd.service apt-daily.timer apt-daily-upgrade.timer \
     systemd-networkd-wait-online.service
-# Preserve effective settings for offline inspection.
-systemctl --root=/ is-enabled ssh.service tailscaled.service r8q-health.timer r8q-job@canary.service
+for unit in ssh.service tailscaled.service systemd-networkd.service r8q-health.timer \
+            r8q-job@canary.service r8q-lab-end.path; do
+    [ "$(systemctl --root=/ is-enabled "$unit")" = enabled ]
+done

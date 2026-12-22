@@ -11,6 +11,7 @@ if [[ -e $root/opt/clients ]]; then
         file -b "$root/$file" | grep -q 'ARM aarch64'
     done
     for file in codex copilot vercel; do test -L "$root/usr/local/bin/$file"; done
+    for file in codex copilot; do test -x "$root/opt/clients/node_modules/.bin/$file"; done
 fi
 if find "$root" \( -name 'ssh_host_*' -o -name '.env' -o -name '*.pem' -o -name 'auth.json' \) -print -quit | grep -q .; then
     echo 'Unexpected private file in guest profile' >&2

@@ -17,8 +17,9 @@ seed=$dir/seed
 root=$seed/overlay
 bin=$root/usr/local/bin
 units=$root/etc/systemd/system
+install -d "$root"
+python3 /repo/tools/install-config.py "$root/etc"
 install -d "$bin" "$root/usr/bin" "$root/usr/sbin" "$root/etc/default" "$root/opt"
-cp -a /repo/config/etc "$root/"
 install -m 0644 "$key" "$seed/client.pub"
 install -m 0755 /repo/lab/guest/install "$seed/install"
 touch "$seed/r8q-lab-profile"
@@ -39,8 +40,9 @@ install -m 0644 "$ts/systemd/tailscaled.service" "$units/"
 printf 'PORT="41641"\nFLAGS="--no-logs-no-support"\n' > "$root/etc/default/tailscaled"
 # The following files are VM fixtures. They are intentionally separate from config/.
 install -m 0644 /repo/lab/guest/10-virtio.network "$root/etc/systemd/network/"
-install -m 0644 /repo/lab/guest/r8q-lab-end.* "$units/"
+install -m 0644 /repo/lab/guest/r8q-lab-end.{path,service} "$units/"
 install -Dm 0755 /repo/lab/guest/worker "$root/etc/r8q/jobs/canary"
+install -Dm 0755 /repo/lab/guest/check-state "$root/usr/local/libexec/r8q-lab-check-state"
 install -Dm 0755 /repo/lab/guest/end "$root/usr/local/libexec/r8q-lab-end"
 size=640M
 if [[ $mode == clients ]]; then
@@ -48,8 +50,13 @@ if [[ $mode == clients ]]; then
     /repo/tests/clients.sh /work/clients
     install -d "$root/opt/clients/node_modules"
     # Skip the optional musl build of Copilot. The guest uses glibc.
-    rsync -a --exclude=/@github/copilot-linuxmusl-arm64 --exclude=/.bin/copilot-linuxmusl-arm64 \
-        /work/clients/node_modules/ "$root/opt/clients/node_modules/"
+    (
+        cd /work/clients/node_modules
+        rsync -aR --safe-links --chmod=Du=rwx,Dgo=rx,Fu=rwX,Fgo=rX \
+            @openai/{codex,codex-linux-arm64} @github/{copilot,copilot-linux-arm64} \
+            @vercel/vc-native-linux-arm64 detect-libc .bin/{codex,copilot,copilot-linux-arm64} \
+            "$root/opt/clients/node_modules/"
+    )
     ln -s /opt/clients/node_modules/.bin/codex "$bin/codex"
     ln -s /opt/clients/node_modules/.bin/copilot "$bin/copilot"
     ln -s /opt/clients/node_modules/@vercel/vc-native-linux-arm64/bin/vercel "$bin/vercel"
@@ -57,7 +64,6 @@ if [[ $mode == clients ]]; then
     tar -xzf supabase_3.1.0_linux_arm64.tar.gz -C "$bin" supabase
 fi
 chown -hR 0:0 "$seed"
-chmod -R u=rwX,go=rX "$seed"
 /repo/tests/profile.sh "$root"
 mke2fs -q -t ext4 -L R8QLAB -m 0 -d "$seed" "$dir/profile.ext4" "$size"
 e2fsck -fn "$dir/profile.ext4"

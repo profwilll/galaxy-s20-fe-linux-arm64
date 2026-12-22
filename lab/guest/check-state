@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+"""Validate one live guest observation, without returning machine identifiers."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+JOB = "r8q-job@canary.service"
+UNITS = ["ssh.service", "tailscaled.service", "systemd-networkd.service",
+         "r8q-health.timer", JOB, "r8q-lab-end.path"]
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=30).strip()
+
+
+def require(condition, message):
+    if not condition:
+        sys.exit(message)
+
+
+def check():
+    require(len(sys.argv) == 2 and
+            Path("/proc/sys/kernel/random/boot_id").read_text().strip() == sys.argv[1],
+            "unexpected reboot")
+    states = output("systemctl", "show", "--property=Id,ActiveState,UnitFileState,NRestarts,ControlGroup",
+                    *UNITS)
+    units = {}
+    for block in states.split("\n\n"):
+        row = dict(line.split("=", 1) for line in block.splitlines())
+        units[row["Id"]] = row
+    for unit in UNITS:
+        require(unit in units, f"{unit} is absent")
+        require(units[unit].get("UnitFileState") == "enabled", f"{unit} is not enabled")
+        require(units[unit].get("ActiveState") == "active", f"{unit} is not active")
+    require(units[JOB]["NRestarts"] == "1", "expected one and only one restart")
+    group = Path("/sys/fs/cgroup") / units[JOB]["ControlGroup"].lstrip("/")
+    for name, expected in [("memory.max", 1536 << 20), ("memory.high", 1 << 30), ("pids.max", 192)]:
+        require((group / name).read_text().strip() == str(expected), f"{name} limit differs")
+    quota, period = map(int, (group / "cpu.max").read_text().split())
+    require(quota * 2 == period * 3, "CPU quota differs")
+    logs = output("journalctl", "-b", "-u", JOB, "-u", "r8q-health.service", "-o", "cat", "--no-pager")
+    require(logs.count("R8Q_EXPECTED_FAILURE") == 1, "missing or repeated first failure")
+    jobs = re.findall(r"^R8Q_JOB_OK runs=(\d+) result=333383335000$", logs, re.MULTILINE)
+    require(jobs, "no successful canary result")
+    records = [json.loads(line) for line in logs.splitlines() if line.startswith('{"arch":')]
+    require(records, "timer has not collected any data")
+    age = int(float(Path("/proc/uptime").read_text().split()[0])) - records[-1]["uptime_s"]
+    require(0 <= age <= 100, "health timer data is stale")
+    require(Path("/dev/net/tun").is_char_device() and Path("/sys/class/net/tailscale0").is_dir(),
+            "Tailscale TUN is not present")
+    print(json.dumps({"runs": int(jobs[-1]), "samples": len(records), "last_sample_age_s": age,
+                      "available_kib": records[-1]["mem_available_kib"]}))
+
+
+if __name__ == "__main__":
+    check()

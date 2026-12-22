@@ -1,4 +1,6 @@
 #!/bin/sh
+# The selected trixie archive includes arch:all in the binary-arm64 index.
+export ARCH_ALL_SUPPORTED=0
 # Temporary PID 1 in the ARM64 VM. The builder never chroots on the host.
 set -eu
 [ "$$" -eq 1 ] && [ -x /r8q/busybox ] || exit 1
@@ -18,9 +20,19 @@ finish() {
 trap finish EXIT
 "$bb" mount -t proc proc /proc
 "$bb" grep -qw r8q.bootstrap /proc/cmdline
+"$bb" mount -t sysfs sysfs /sys
+"$bb" grep -q linux,dummy-virt /sys/firmware/devicetree/base/compatible
+"$bb" umount /sys
 [ -b /dev/vda ] && [ -x /debootstrap/debootstrap ] || exit 1
 echo R8Q_BOOTSTRAP_STARTED
+# Only this fully offline second stage sees the short list. It contains each
+# cached package's original, hash-matched stanza, no regenerated fields.
+set -- /var/lib/apt/lists/*_binary-arm64_Packages
+[ "$#" -eq 1 ] && [ -s "$1" ] && [ -s /r8q/offline-Packages ] || exit 1
+"$bb" mount -o bind /r8q/offline-Packages "$1"
 /debootstrap/debootstrap --second-stage
+"$bb" umount "$1"
+"$bb" rm /r8q/offline-Packages
 [ -r /proc/mounts ] || "$bb" mount -t proc proc /proc
 [ "$(dpkg --print-architecture)" = arm64 ]
 [ -x /usr/lib/systemd/systemd ] && [ -x /usr/sbin/sshd ] || exit 1

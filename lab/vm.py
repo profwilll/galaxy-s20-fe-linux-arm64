@@ -98,20 +98,21 @@ def check_disk(image):
 
 def early():
     text = once("early", "rdinit=/init", "R8Q_EARLY_OK", 180)
-    for token in ("R8Q_BOARD=qemu", '"arch":"aarch64"', '"verified_bytes":4194304'):
+    for token in ("R8Q_BOARD=qemu", "R8Q_PSTORE_MOUNTED", '"arch":"aarch64"', '"verified_bytes":4194304'):
         if token not in text:
             raise RuntimeError("Missing early diagnostic field: " + token)
 
 
 def bootstrap():
     with copy_disk(WORK / "base-foreign.ext4") as tmp:
-        once("second-stage", "init=/r8q/bootstrap r8q.bootstrap", "R8Q_BOOTSTRAP_OK",
+        once("debian-second-stage", "init=/r8q/bootstrap r8q.bootstrap", "R8Q_BOOTSTRAP_OK",
              7200, root=tmp)
         check_disk(tmp)
-        with (WORK / "debian.packages").open("wb") as output:
+        manifest = BASE.with_suffix(".packages")
+        with manifest.open("wb") as output:
             subprocess.run(["debugfs", "-R", "cat /r8q/base.packages", tmp],
                            stdout=output, check=True)
-        if "openssh-server" not in (WORK / "debian.packages").read_text():
+        if "openssh-server" not in manifest.read_text():
             raise RuntimeError("Incomplete Debian package manifest")
         tmp.replace(BASE)
 

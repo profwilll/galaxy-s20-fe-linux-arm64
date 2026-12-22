@@ -14,6 +14,9 @@ chmod 755 "$root"
 install -d -m 0555 "$root/proc"
 install -d -m 755 "$root/r8q"
 install -m 755 /bin/busybox /repo/lab/bootstrap /repo/lab/seed "$root/r8q/"
+# Offline lookup table only. Keep the signed APT index and payloads intact.
+python3 /repo/tools/offline-index.py "$root"/var/lib/apt/lists/*_binary-arm64_Packages \
+    /repo/lab/debian.sha256 >"$root/r8q/offline-Packages"
 echo r8q-lab >"$root/etc/hostname"
 printf '127.0.0.1 localhost\n127.0.1.1 r8q-lab\n::1 localhost ip6-localhost\n' >"$root/etc/hosts"
 : >"$root/etc/resolv.conf"

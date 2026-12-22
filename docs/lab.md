@@ -35,7 +35,11 @@ A failed run exits nonzero. Look for `R8Q_EARLY_OK`, `R8Q_BOOTSTRAP_OK`,
    The initial tar is trusted local build state. Do not import a third-party cache.
 2. Fakeroot and mke2fs populate a sparse **file**. No loop device, host mount,
    host package install or binfmt registration is needed. QEMU runs Debian's
-   second stage offline as ARM64. The resulting base has a locked root,
+   second stage offline as ARM64. For the duration of that operation, the
+   guest bind-mounts a short list of original, hash-checked package records
+   over the large APT index. This makes repeated dependency walks cheaper
+   under TCG. It unmounts and removes that list before finalizing the image.
+   The resulting base has a locked root,
    no SSH host keys and an empty machine ID. It is an intermediate artifact.
 3. A disposable copy receives a profile from a read-only virtual disk. The
    installer requires QEMU markers. It provisions one non-root user with a
@@ -52,12 +56,15 @@ A failed run exits nonzero. Look for `R8Q_EARLY_OK`, `R8Q_BOOTSTRAP_OK`,
    non-root job must recover. A warm restart and a separate cold launch on
    the same virtual disk must preserve Git history, journal entries and job
    state. `MINUTES` adds one health and progress check per minute after the
-   cold launch. A prolonged run measures progress under emulation only.
+   cold launch. Each observation verifies the boot ID, enabled and active
+   units, the actual cgroup quotas, a single recovery, forward progress,
+   journal freshness and TUN. A prolonged run measures progress under
+   emulation only.
 
 ## Logs and reproducibility
 
-Inspect `.local/work/{early,second-stage,seed,vm-warm,vm-cold}.log` locally,
-alongside `debian.packages`, `kernel/builder.packages` and the hashes. Logs
+Inspect `.local/work/{early,debian-second-stage,seed,vm-warm,vm-cold}.log` locally,
+alongside `debian-arm64.packages`, `kernel/builder.packages` and the hashes. Logs
 can contain unique device and network details. Never publish them unreviewed.
 Temporary VM disks and client keys are removed at the end of the test. A
 forced host shutdown can leave files in the private working directory.
