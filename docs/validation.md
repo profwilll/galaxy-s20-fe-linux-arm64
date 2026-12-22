@@ -101,6 +101,13 @@ identity, ext4 journal and filesystem checks. Filesystem metadata and
 per-instance secrets vary. These tests do not establish bitwise identity
 of virtual disks or equivalence on other build hosts.
 
+A third kernel build from a public checkout at `de66724` used a fresh
+kernel download, verified release signature and the snapshot builder.
+The cross-build, diskless boot and simulated panic evidence passed in
+5,224 seconds on a CPU-limited host. The six binary and configuration
+digests, builder manifest and independently installed Debian manifest
+passed `make verify-artifacts` (eight comparisons).
+
 ### Synthetic AP and device-tree selection
 
 The [direct AP comparison](hardware.md#read-the-two-inputs-directly-from-an-ap-archive)
@@ -159,6 +166,11 @@ The 30,777,856-byte board Image had SHA-256
 The original eight reference hashes remained intact. `make board-early`
 produced `R8Q_BOARD=qemu`, `R8Q_PSTORE_MOUNTED`, a successful 4 MiB
 memory check and `R8Q_EARLY_OK`. No Qualcomm peripheral was exercised.
+
+An anonymous public checkout at `4f82c0f` repeated the incremental board
+build from the third reference tree with a separately extracted source
+archive. The config, Image, built-in metadata, upstream DTB and headless
+DTB digests agreed. The QEMU boot and eight base comparisons passed again.
 
 ## Debian 13 server under QEMU virt
 
@@ -316,8 +328,16 @@ at a CPU limit of 0.85 under concurrent host load. It reported
 
 The cold shutdown logged refused udev worker messages for the emulated
 ARM performance monitor after the final success marker. QEMU powered down
-and the ext4 journal was clean. The early kernel also reported missing
-`regulatory.db`. No physical RF or regulatory operation is implied.
+and the ext4 journal was clean. The built-in driver still attempts to
+request `regulatory.db` before mounting the root disk.
+
+A subsequent 493-second run added Debian's upstream-signed database
+(`wireless-regdb` 2026.09.03-1~deb13u1). The three Debian Release
+signatures verified, as did the ARM64 index and package hashes. After
+mounting the disk the kernel accepted the database on both launches,
+rejected a truncated signature with error -61 and accepted the intact
+signature again. Both boots then passed association, DHCP, pinned SSH
+and disk checks. No physical RF or regulatory operation is implied.
 
 ### Combined Wi-Fi and Tailscale outage
 

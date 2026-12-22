@@ -52,6 +52,15 @@ elif [[ $mode == usb ]]; then
     install -Dm 0755 /repo/lab/guest/usb-networkd "$root/usr/local/libexec/r8q-lab-usb"
     install -Dm 0755 /repo/lab/guest/peer-ssh "$root/usr/local/libexec/r8q-lab-peer"
 elif [[ $mode == wifi || $mode == wifi-tailnet ]]; then
+    /repo/tests/wifi-kernel.sh /work/wifi-kernel
+    (cd /sources && sha256sum -c --strict /repo/lab/regdb.sha256)
+    read -r _ package </repo/lab/regdb.sha256
+    dpkg-deb --extract "/sources/$package" "$dir/db"
+    for name in regulatory.db regulatory.db.p7s; do
+        install -Dm 0644 "$dir/db/usr/lib/firmware/$name-upstream" "$root/usr/lib/firmware/$name"
+    done
+    install -Dm 0644 "$dir/db/usr/share/doc/wireless-regdb/copyright" \
+        "$root/usr/share/doc/wireless-regdb/copyright"
     if [[ $mode == wifi-tailnet ]]; then
         file -b /work/go/control-arm64 | grep -q 'ARM aarch64'
         install -Dm 0755 /work/go/control-arm64 "$root/usr/local/libexec/r8q-lab-control"

@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/verify-regdb tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore tools/early-usb lab/early-usb-init lab/guest/usb-test lab/guest/usb-networkd lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test lab/guest/wifi-setup lab/guest/wifi-test lab/guest/wifi-tunnel lab/guest/session-test'
 
 verify-kernel:
 	tools/verify-kernel
@@ -64,7 +64,12 @@ usb-kernel:
 	tools/fetch kernel
 	tools/builder tools/kernel --usb-lab
 
-vm-wifi: health
+.PHONY: verify-regdb
+verify-regdb:
+	tools/fetch regdb
+	tools/builder tools/verify-regdb
+
+vm-wifi: health verify-regdb
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --wifi
 
@@ -75,7 +80,7 @@ vm-usb: health
 tail-builder:
 	tools/tail-builder
 
-vm-wifi-tailnet: health tail-builder
+vm-wifi-tailnet: health verify-regdb tail-builder
 	tools/fetch server
 	tools/builder python3 lab/acceptance.py --wifi-tailnet
 

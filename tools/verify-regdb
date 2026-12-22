@@ -1,0 +1,31 @@
+#!/bin/bash
+# Follow the chain of trust through the metadata of our Debian ARM64 bootstrap.
+set -euo pipefail
+cd /sources
+read -r digest package </repo/lab/regdb.sha256
+[[ $package == wireless-regdb_*_all.deb && $digest =~ ^[0-9a-f]{64}$ ]]
+sha256sum --strict -c /repo/lab/regdb.sha256
+dir=$(mktemp -d /tmp/regdb.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+prefix=./var/lib/apt/lists/snapshot.debian.org_archive_debian_20261220T000000Z_dists_trixie
+for name in Release Release.gpg main_binary-arm64_Packages; do
+    tar -xOf debian-arm64.tar "${prefix}_$name" >"$dir/$name"
+done
+cd "$dir"
+sqv --keyring /usr/share/keyrings/debian-archive-keyring.pgp --signature-file Release.gpg Release
+index=main_binary-arm64_Packages
+read -r hash length < <(awk 'length($1)==64 && $3=="main/binary-arm64/Packages" { print $1, $2 }' Release)
+[[ $hash =~ ^[0-9a-f]{64}$ && $length == "$(stat -c %s "$index")" ]]
+echo "$hash  $index" | sha256sum -c -
+awk -v file="pool/main/w/wireless-regdb/$package" -v digest="$digest" '
+    BEGIN { RS=""; FS="\n" }
+    $1 == "Package: wireless-regdb" {
+        count++
+        for (i=2; i<=NF; i++) {
+            if ($i == "Filename: " file) path++
+            if ($i == "SHA256: " digest) pin++
+        }
+    }
+    END { exit !(count == 1 && path == 1 && pin == 1) }
+' "$index"
+echo "Verified $package against the signed Debian package index"

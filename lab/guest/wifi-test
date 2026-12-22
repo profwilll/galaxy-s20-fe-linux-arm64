@@ -46,6 +46,22 @@ trap finish EXIT
 systemctl is-active --quiet "$unit"
 station=$(systemctl show -p MainPID --value "$unit")
 [ "$station" -gt 1 ]
+# Only in the disposable VM. Test the kernel's signature requirement while
+# leaving the database bytes, regulatory domain and channel rules unchanged.
+stage=regdb
+sig=/usr/lib/firmware/regulatory.db.p7s
+[ -s "$sig" ] && [ ! -e "$sig.good" ] || exit 1
+iw reg reload
+(
+    mv "$sig" "$sig.good"
+    trap 'mv -f "$sig.good" "$sig"' EXIT
+    head -c 8 "$sig.good" >"$sig"
+    if iw reg reload >/run/regdb-negative.log 2>&1; then exit 1; fi
+    grep -Fq '(-61)' /run/regdb-negative.log
+)
+report R8Q_REGDB_REFUSED
+iw reg reload
+report R8Q_REGDB_OK
 stage=namespace
 ip netns add observer
 ip -n observer link set lo up

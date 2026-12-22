@@ -90,7 +90,7 @@ def wifi(image, *, tunnel=False):
     for stage, events in plan:
         console = vm.once(f"wifi-{stage}", flags, "R8Q_WIFI_DONE", 1200, root=image,
                           kernel=WORK / "wifi-kernel/arch/arm64/boot/Image")
-        markers = ["R8Q_WIFI_SSH_OK", *events, "R8Q_WIFI_DONE"]
+        markers = ["R8Q_REGDB_REFUSED", "R8Q_REGDB_OK", "R8Q_WIFI_SSH_OK", *events, "R8Q_WIFI_DONE"]
         require_markers(console, markers)
         print(*markers[:-1], sep="\n", flush=True)
         vm.check_disk(image)

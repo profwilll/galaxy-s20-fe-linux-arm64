@@ -346,6 +346,7 @@ After building the base kernel and rootfs, run the following targets separately.
 
 ```sh
 make wifi-kernel
+make verify-regdb
 make vm-wifi
 ```
 
@@ -355,6 +356,22 @@ no emulated Ethernet device, port forwarding or physical network adapter.
 Frames cross two simulated radios. They cannot reach a nearby access point.
 The [test service](../lab/guest/r8q-lab-wifi.service) creates a second
 network namespace for the access point, DHCP server and SSH client.
+
+Both wireless tests depend on `make verify-regdb`. Keep the bootstrap
+archive in `.local/sources/debian-arm64.tar`. Recreate it with
+`tools/bootstrap` if needed. The [verifier](../tools/verify-regdb) checks
+the Debian Release signatures, ARM64 index length and hash, then the
+[locked package](../lab/regdb.sha256) path and hash. The VM receives
+[the upstream data and detached signature](https://packages.debian.org/trixie/all/wireless-regdb/filelist)
+from the package and the accompanying ISC notice.
+
+The built-in kernel attempts to find the database before the guest disk
+is available. After boot the test requires a successful `iw reg reload`.
+Only on the disposable disk, it truncates a **copy** of the signature and
+expects [ENODATA from cfg80211](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/net/wireless/reg.c#L1078-L1094),
+restores the intact signature and requires a successful reload.
+`R8Q_REGDB_REFUSED` and `R8Q_REGDB_OK` must precede the SSH result.
+Country selection and operation on physical radio hardware remain outside the test.
 
 1. The [seed](../lab/guest/wifi-setup) generates a random WPA2 key on
    a disposable copy of the Debian disk. Both configuration files require
@@ -378,8 +395,8 @@ network namespace for the access point, DHCP server and SSH client.
 
 The laboratory fixes interface names and uses a single 2.4 GHz channel.
 This validates software behavior under emulation. The Galaxy still needs
-radio power sequencing, the correct PCI device and board data, a regulatory
-database, physical range and interference tests, power management and
+radio power sequencing, the correct PCI device and board data, current
+regulatory data for the deployment, physical range and interference tests, power management and
 reconnection tests with a real network. Do not deploy these test files.
 
 ## SSH through Tailscale across a Wi-Fi outage

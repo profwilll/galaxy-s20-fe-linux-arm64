@@ -71,8 +71,9 @@ class TransportTest(unittest.TestCase):
     def test_wifi_needs_a_real_outage_and_a_cold_return(self):
         with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,
               patch("builtins.print")):
-            first = "R8Q_WIFI_SSH_OK\nR8Q_WIFI_DOWN\nR8Q_WIFI_REJOINED\nR8Q_WIFI_DONE\n"
-            cold = "R8Q_WIFI_SSH_OK\nR8Q_WIFI_COLD_OK\nR8Q_WIFI_DONE\n"
+            regdb = "R8Q_REGDB_REFUSED\nR8Q_REGDB_OK\n"
+            first = regdb + "R8Q_WIFI_SSH_OK\nR8Q_WIFI_DOWN\nR8Q_WIFI_REJOINED\nR8Q_WIFI_DONE\n"
+            cold = regdb + "R8Q_WIFI_SSH_OK\nR8Q_WIFI_COLD_OK\nR8Q_WIFI_DONE\n"
             once.side_effect = [first, cold]
             disk = Path("/work/scratch.ext4")
             acceptance.wifi(disk)
@@ -84,13 +85,15 @@ class TransportTest(unittest.TestCase):
                 self.assertFalse(invocation.kwargs.get("ssh"))
                 self.assertIn("wifi-kernel", invocation.kwargs["kernel"].parts)
             for bad in ([cold, cold], [first, first],
+                        [first.removeprefix(regdb), cold], [first, cold.removeprefix(regdb)],
                         [first.replace("R8Q_WIFI_DOWN", "disconnected?"), cold]):
                 with self.subTest(logs=bad), self.assertRaises(RuntimeError):
                     once.side_effect = bad
                     acceptance.wifi(disk)
 
     def test_tunnel_must_return_without_a_second_boot(self):
-        markers = ["R8Q_WIFI_SSH_OK", "R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",
+        markers = ["R8Q_REGDB_REFUSED", "R8Q_REGDB_OK", "R8Q_WIFI_SSH_OK",
+                   "R8Q_WIFI_TUNNEL_OK", "R8Q_TMUX_WAITING", "R8Q_WIFI_DOWN",
                    "R8Q_WIFI_TUNNEL_DOWN", "R8Q_WIFI_JOB_ADVANCED", "R8Q_WIFI_REJOINED",
                    "R8Q_WIFI_TUNNEL_RECOVERED", "R8Q_TMUX_RESUMED", "R8Q_WIFI_DONE"]
         with (patch.object(vm, "once") as once, patch.object(vm, "check_disk") as check,

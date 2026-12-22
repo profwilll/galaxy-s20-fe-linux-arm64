@@ -31,6 +31,11 @@ case "${1:-}" in
             mv "$scratch/$tree" .
         fi
         ;;
+    regdb)
+        read -r _ package <"$root/lab/regdb.sha256"
+        [[ $package =~ ^wireless-regdb_[a-zA-Z0-9.~+-]+_all[.]deb$ ]]
+        download "https://snapshot.debian.org/archive/debian/20261220T000000Z/pool/main/w/wireless-regdb/$package" lab/regdb.sha256
+        ;;
     server)
         download https://pkgs.tailscale.com/stable/tailscale_1.104.5_arm64.tgz lab/SHA256SUMS
         download https://nodejs.org/dist/v22.23.3/node-v22.23.3-linux-arm64.tar.xz lab/SHA256SUMS
@@ -39,5 +44,5 @@ case "${1:-}" in
         download https://github.com/akitaonrails/ai-memory/releases/download/v2.6.0/ai-memory-linux-aarch64.tar.gz lab/SHA256SUMS
         download https://github.com/supabase/cli/releases/download/v3.1.0/supabase_3.1.0_linux_arm64.tar.gz lab/SHA256SUMS
         ;;
-    *) echo "usage: tools/fetch kernel|server|clients" >&2; exit 2 ;;
+    *) echo "usage: tools/fetch kernel|server|clients|regdb" >&2; exit 2 ;;
 esac
