@@ -79,6 +79,43 @@ esac
                 expected = value if value in {"17cb:1101", "17cb:1103", "0000:ffff"} else None
                 self.assertEqual(json.loads(result.stdout)["observations"]["wlan_pci_id"], expected)
 
+    def test_optional_idle_data_is_numeric_bounded_and_separate_from_identity(self):
+        for flag, expected in (("Y", True), ("N", False), ("0", False), ("1", True),
+                               ("INJECT", None), ("", None)):
+            data = self.probe(VALID + "lpm_sleep_disabled=" + flag + "\n"
+                              "idle_cpu=0 1 241 960000 531 3934 0\n"
+                              "idle_cpu=7 3 0 - - - 1\nidle_cpu=5 1 - - - - -\n"
+                              "idle_cpu=7 8 0 0 0 0 1\nidle_cpu=8 0 1 2 3 4 1\n"
+                              "idle_cpu=1 2 -1 1 2 3 0\nidle_cpu=3 0 INJECT 0 0 0 0\n"
+                              "idle_cpu=4 1 18446744073709551616 0 - - 1\n")
+            self.assertEqual(data.returncode, 0, data.stderr)
+            self.assertNotIn("INJECT", data.stdout)
+            values = json.loads(data.stdout)["idle"]
+            self.assertIs(values["sleep_disabled"], expected)
+            self.assertEqual(values["cpus"], {
+                "0": {"1": {"usage": 241, "time_us": 960000, "latency_us": 531,
+                            "residency_us": 3934, "disabled": False}},
+                "7": {"3": {"usage": 0, "time_us": None, "latency_us": None,
+                            "residency_us": None, "disabled": True}}})
+
+    def test_idle_shell_filters_the_file_contents_before_transport(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            state = root / "devices/system/cpu/cpu4/cpuidle/state1"
+            state.mkdir(parents=True)
+            flag = root / "module/lpm_levels/parameters/sleep_disabled"
+            flag.parent.mkdir(parents=True)
+            flag.write_text("N\n")
+            for key, value in {"usage": "14", "time": "65", "latency": "unrelated",
+                               "disable": "0"}.items():
+                (state / key).write_text(value + "\n")
+            def sample():
+                return subprocess.check_output(["sh", ROOT / "src/idle", root], text=True)
+            self.assertEqual(sample(), "lpm_sleep_disabled=N\nidle_cpu=4 1 14 65 - - 0\n")
+            flag.write_text("private-serial\n")
+            (state / "usage").write_text("-7\n")
+            self.assertEqual(sample(), "idle_cpu=4 1 - 65 - - 0\n")
+
     def test_inconsistent_vendor_variant_is_blocked_even_when_codename_matches(self):
         out = self.probe(VALID.replace("vendor.model=SM-G780G", "vendor.model=SM-G781B"))
         self.assertEqual(out.returncode, 2)

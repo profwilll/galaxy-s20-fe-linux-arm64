@@ -1,0 +1,25 @@
+#!/bin/sh
+# Read only fixed sysfs attributes. Accept a fixture root for local tests.
+base=${1:-/sys}
+if IFS= read -r flag 2>/dev/null <"$base/module/lpm_levels/parameters/sleep_disabled"; then
+    case "$flag" in
+        Y|N|1|0) printf 'lpm_sleep_disabled=%s\n' "$flag" ;;
+    esac
+fi
+for cpu in 0 1 2 3 4 5 6 7; do
+    for index in 0 1 2 3; do
+        node="$base/devices/system/cpu/cpu$cpu/cpuidle/state$index"
+        [ -d "$node" ] || continue
+        row="idle_cpu=$cpu $index"
+        for key in usage time latency residency disable; do
+            if ! IFS= read -r value 2>/dev/null <"$node/$key"; then value=-; fi
+            case "$value" in
+                ''|*[!0-9]*) value=- ;;
+            esac
+            if [ "${#value}" -gt 20 ]; then value=-; fi
+            row="$row $value"
+        done
+        printf '%s\n' "$row"
+    done
+done
+:

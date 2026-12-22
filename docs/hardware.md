@@ -36,6 +36,35 @@ An identity match cannot authorize a write.
 | Power | `max77705-charger` and `max77705-fuelgauge` sysfs entries, USB power. At one observation 30.0 °C battery temperature and 100% charge. |
 | Debug | Stock DT exposes a `ramoops@9FA00000` node. Shell cannot list pstore or read protected DT properties. No UART or retained crash log verified. |
 
+## Read the idle policy on a future stock probe
+
+The optional `idle` object in the same private report comes from
+[fixed sysfs reads](../src/idle). The original Galaxy measurements
+predate these fields. Run the probe from a complete checkout so the
+helper is present. It sends no settings or files to the device.
+
+* `idle.sleep_disabled` is the vendor low-power module's boolean value
+  at sampling time. The name refers to a specific
+  [downstream policy switch](research/kernel.md#idle-policy-also-depends-on-userspace).
+  A missing or unreadable attribute yields `null`.
+* `idle.cpus` covers readable states 0 through 3 on CPUs 0 through 7.
+  Unreadable attributes are null, completely empty rows are omitted
+  and absent CPUs or states remain unknown. Indices identify directories.
+  Avoid mapping a number to a power mode without checking that driver.
+* [CPUIdle statistics](https://docs.kernel.org/admin-guide/pm/cpuidle.html)
+  include the usage count, cumulative time reported by the kernel,
+  advertised exit latency, target residency and the per-state disable
+  flag. The three time values use microseconds. Counters are read
+  sequentially. Compare snapshots only within a known uninterrupted
+  boot and treat resets or missing records as inconclusive. A kernel
+  request does not prove that firmware reached a particular rail state.
+
+The shell filter and report parser passed missing-file, nonnumeric,
+out-of-range and fake ADB tests. A separate Linux workstation run read
+16 rows for four logical CPUs. This verifies the reader on Linux.
+Samsung SELinux access, actual idle policy, power use and wake behavior
+on the SM-G780G/DS still require measurement.
+
 ## Storage
 
 UFS controller `1d84000.ufshc`, file-based encryption, F2FS on `/data`.

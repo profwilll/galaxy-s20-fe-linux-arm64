@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime, timezone
 import gzip
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -87,6 +88,26 @@ fi
 """
 
 
+def idle_snapshot(lines):
+    samples, flag = {}, None
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key == "lpm_sleep_disabled":
+            flag = {"Y": True, "N": False, "0": False, "1": True}.get(value)
+        if key != "idle_cpu" or not re.fullmatch(r"[0-7] [0-3](?: (?:[0-9]{1,20}|-)){4} [01-]", value):
+            continue
+        cpu, index, *counts, disabled = value.split()
+        numbers = [None if item == "-" else int(item) for item in counts]
+        if any(number is not None and number >= 1 << 64 for number in numbers):
+            continue
+        if disabled == "-" and numbers == [None] * 4:
+            continue
+        row = dict(zip(("usage", "time_us", "latency_us", "residency_us"), numbers))
+        row["disabled"] = {"1": True, "0": False}.get(disabled)
+        samples.setdefault(cpu, {})[index] = row
+    return {"sleep_disabled": flag, "cpus": samples}
+
+
 def adb(*args, stdin=None, timeout=30):
     try:
         result = subprocess.run(["adb", *args], input=stdin, capture_output=True,
@@ -124,8 +145,12 @@ def stock_config(target):
     return flags
 
 
-def probe(target):
-    response = adb(*target, "shell", "sh", "-s", stdin=SCRIPT.encode()).decode(errors="replace")
+def probe(target, *, include_idle=False):
+    # Keep the identity checks used by the temporary runtime independent of the optional reader.
+    script = SCRIPT.encode()
+    if include_idle:
+        script += (Path(__file__).resolve().parents[1] / "src/idle").read_bytes()
+    response = adb(*target, "shell", "sh", "-s", stdin=script).decode(errors="replace")
     values, parts, sizes, logical = {}, {}, {}, set()
     for line in response.splitlines():
         key, _, value = line.partition("=")
@@ -167,6 +192,7 @@ def probe(target):
         "observations": {k: values.get(k) for k in FACTS},
         "partitions": {n: {"block": b, "kib": sizes.get(b)} for n, b in parts.items()},
         "logical": sorted(logical), "stock_config": stock_config(target),
+        "idle": idle_snapshot(response.splitlines()) if include_idle else None,
     }
 
 
@@ -175,8 +201,8 @@ def main():
     parser.add_argument("action", choices=["probe"])
     parser.parse_args()
     try:
-        report = probe(transport())
-    except RuntimeError as error:
+        report = probe(transport(), include_idle=True)
+    except (RuntimeError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
     print(json.dumps(report, sort_keys=True, indent=2))
