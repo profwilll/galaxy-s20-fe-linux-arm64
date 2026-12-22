@@ -86,6 +86,64 @@ The two DTBs were checked offline. The headless one preserved the UFS
 configuration, USB peripheral mode and reserved ramoops region, with three
 DSPs disabled. Neither Samsung DTB was used to boot the QEMU virt machine.
 
+## Debian 13 server under QEMU virt
+
+The offline bootstrap reported `R8Q_BOOTSTRAP_OK` after about 1,147 guest
+seconds. The installed package manifest matched **196** pinned packages,
+including systemd 257.13, glibc 2.41 and OpenSSH 10.0p1. A separate offline
+audit verified the locked root entry, empty machine ID and absence of host
+keys. The root disk used a journal and closed cleanly. A virtual installation
+on a disposable copy then reported `R8Q_SEED_OK`.
+
+The first successful `make vm` took 436 seconds on the reference host and
+ended in `R8Q_VM_ACCEPTED`. Times below measure the test harness waiting for
+a shell returning the expected boot ID. TCG, competing host work, SSH retries
+and the reboot request affect these values. They do not predict handset speed.
+
+| Phase | SSH ready | Durable job count observed | Additional checks |
+| --- | ---: | ---: | --- |
+| First systemd boot | 68.6 s | 1 | Host key pinned from disk. Untrusted user key and root denied. |
+| Warm restart in the same VM | 74.1 s | 3 | Different boot ID and previous journal, Git data and job state present |
+| Cold launch in a new VM process | 57.4 s | 4 | Different boot ID and previous journal, Git data and job state present |
+
+Each boot exercised one deliberately failed canary, one automatic restart,
+cgroup quotas, a recent health timer sample and a 4 MiB RAM check. Tailscale
+created its TUN interface and remained at `NeedsLogin`. The operator used
+tmux across separate SSH connections, created a Git commit, created a
+Python venv and imported SQLite, and ran Node on arm64. Git 2.47.3, gh 2.46.0,
+Python 3.13.5, Node 22.23.3, npm 10.9.9 and Tailscale 1.104.5 reported versions.
+The profile disk, root copy and final shutdown checks completed successfully.
+
+### Failures that changed the implementation
+
+- A preliminary offline installation with a Debian cloud kernel timed out
+  while the ARM64 shell walked a large package index under emulation.
+  A filtered, hash-checked subset of the signed index now serves the
+  temporary offline bootstrap. The full index remains in the base.
+- The first installed system held unlinked inodes open across package
+  upgrades. A static PID 1 avoids holding the old loader, libc and shell.
+  The next trial found a BusyBox applet shadowing Debian dpkg. Explicit paths
+  now select the distribution tools. A read-only remount, clean journal
+  check and all five e2fsck passes are required before promoting the disk.
+- QEMU assigned the read-only profile disk to `vda` with the original
+  MMIO ordering. The kernel could not find the requested init and panicked
+  on a disposable VM. Fixed PCI slots for the root and profile disks
+  resolved the issue. The successful sequence above used those slots.
+
+## Emulated USB recovery link
+
+The dedicated `6.18.70-r8q-usb-lab` build booted on the same ARM64 virtual
+machine. The internal dummy host controller bound both functions. A serial
+marker traversed ACM. NCM delivered three of three ICMP replies in each
+direction across separate network namespaces. The isolated peer verified
+the SSH host key and ran the 4 MiB health check as `operator`. The gadget
+detached and ext4 passed the final checks. The complete `make vm-usb` run
+reported `R8Q_USB_ACCEPTED` in 81 seconds including staging.
+
+All USB endpoints in this experiment were internal. The Galaxy was not
+attached to the VM. The real handset tests used stock Android and Samsung
+Download Mode. See the [transport test](lab.md#virtual-usb-recovery-channel).
+
 ## What is still unproven
 
 There has been no native phone boot, hardware charger or thermal-control

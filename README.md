@@ -18,7 +18,7 @@ Samsung OS. A shared `r8q` codename does not establish model compatibility.
 | --- | --- |
 | Physical SM-G780G/DS, stock Android | [Hardware inventory](docs/hardware.md), a one-hour observation, a local Wi-Fi check and a temporary ARM64 Node → Python/SQLite → Git workload. Selected development clients reported their versions. |
 | Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a deterministic diagnostic initramfs. No host service installation. |
-| ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) for testing the server profile without touching a handset. |
+| ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, jobs, TUN, warm and cold starts and a separate virtual USB serial and network test. |
 | Native SM-G780G/DS | Experimental board description. Boot chain, power, thermal control, Wi-Fi, real UFS, physical USB gadget and long-term stability are open. |
 
 Check [measured results and limitations](docs/validation.md) before interpreting

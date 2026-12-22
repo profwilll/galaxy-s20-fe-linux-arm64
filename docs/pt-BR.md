@@ -22,6 +22,11 @@ ficam fora do escopo.
 - O Linux 6.18.70 compilado no notebook iniciou numa máquina virtual ARM64.
   Um teste controlado de falha recuperou o diagnóstico de pânico e a última
   mensagem do console após uma reinicialização virtual.
+- O Debian 13 ARM64 com 196 pacotes passou pelo primeiro boot, um reinício
+  e uma partida a frio na VM. O SSH aceitou a chave do operador e recusou
+  root e uma chave estranha. O histórico Git, os registros e o progresso
+  de uma tarefa sobreviveram. O laboratório também verificou comunicação
+  serial e uma sessão SSH por uma rede USB inteiramente virtual.
 - Os [resultados detalhados](validation.md) distinguem a simulação dos
   ensaios no aparelho. O celular só foi inicializado com software Samsung.
 
@@ -43,6 +48,9 @@ make early
 make pstore
 make rootfs
 make vm
+# Ensaio opcional com um kernel separado para simular o barramento USB
+make usb-kernel
+make vm-usb
 ```
 
 O alvo `pstore` provoca uma falha intencional **apenas em uma VM sem discos**.
