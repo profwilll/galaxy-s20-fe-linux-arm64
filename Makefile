@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := test
 .NOTPARALLEL:
-.PHONY: test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
+.PHONY: pstore test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/pstore-init tools/pstore'
 
 health:
 	tools/builder tools/health
@@ -30,6 +30,9 @@ initramfs: health
 
 early: initramfs
 	tools/builder python3 lab/vm.py early
+
+pstore: initramfs
+	tools/builder tools/pstore
 
 bootstrap:
 	tools/bootstrap

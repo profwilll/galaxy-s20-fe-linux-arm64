@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 
+EARLY_MIB = 896
 WORK = Path("/work")
 KERNEL = WORK / "kernel/arch/arm64/boot/Image"
 BASE = WORK / "debian-arm64.ext4"
@@ -21,12 +22,12 @@ def disk(path, name, *, readonly=False):
             "-device", f"virtio-blk-device,drive={name}"]
 
 
-def command(args, *, root=None, profile=None, ssh=False, reboot=False):
+def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=None):
     if not KERNEL.is_file():
         raise ValueError("Build the raw ARM64 kernel with make kernel first")
     cmd = [
         "qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a76",
-        "-accel", "tcg,thread=multi", "-smp", "2", "-m", "1536" if ssh else "896",
+        "-accel", "tcg,thread=multi", "-smp", "2", "-m", "1536" if ssh else str(EARLY_MIB),
         "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
         "-device", "virtio-rng-device", "-kernel", str(KERNEL),
     ]
@@ -36,7 +37,7 @@ def command(args, *, root=None, profile=None, ssh=False, reboot=False):
         cmd += disk(root, "rootdisk")
         args += " root=/dev/vda rootfstype=ext4 rootwait rw"
     else:
-        cmd += ["-initrd", str(WORK / "early.cpio.gz")]
+        cmd += ["-initrd", str(initrd or WORK / "early.cpio.gz")]
     if profile:
         cmd += disk(profile, "seed", readonly=True)
     if ssh:

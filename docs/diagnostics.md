@@ -1,0 +1,94 @@
+# Boot and failure diagnostics
+
+## Before a hardware boot
+
+Save a private [hardware report](hardware.md), the exact Git commit,
+kernel configuration, device tree, hash manifests, build logs and the
+[stock recovery checklist](recovery.md). Rehearse the two physical modes.
+Keep the recovery computer powered. Remove any identities from shared reports,
+including console dumps, network addresses and USB serials.
+
+Start with the two diskless tests after `make kernel`.
+
+```sh
+make early
+make pstore
+```
+
+The normal [early init](../kernel/init) emits `R8Q_EARLY_START`, identifies
+the board family, checks for selected devices and runs a fixed-size memory
+test. It distinguishes an unavailable pstore filesystem from a failed mount.
+`R8Q_EARLY_OK` describes the memory test only. The QEMU harness also checks
+the board, architecture and pstore mount. A mounted filesystem can be empty
+even when persistence is broken.
+
+The [separate virtual crash test](../lab/pstore.py) runs the same Linux
+Image on QEMU virt without disks or network. The last MiB of the VM's 896 MiB
+RAM is excluded from normal allocations. The harness reads the record, console,
+ftrace and pmsg sizes from the compiled headless DTB. It uses a virtual address
+range specific to the guest. See the [Linux ramoops documentation](https://docs.kernel.org/admin-guide/ramoops.html).
+
+1. A dedicated [test init](../lab/pstore-init) checks PID 1, the QEMU compatible
+   string, a test flag and a registered ramoops backend.
+2. It writes a console marker and exits with status 7. This deliberately
+   panics the **guest** kernel. A two-second panic timeout restarts the VM.
+3. A second boot mounts pstore read-only. Both the previous panic text and
+   console marker must be present. The host checks for precisely one expected
+   panic, two starts and the final markers. It aborts a loop or timeout.
+4. Expect `R8Q_PSTORE_TEST_OK`. Review `.local/work/pstore.log` privately.
+   The crash-only archive is `.local/work/pstore.cpio.gz`. Never boot this
+   archive on a handset. It is separate from `early.cpio.gz`.
+
+This establishes the capture path during one emulated warm reset. On r8q the
+reserved area is at a different address. The boot chain may overwrite it or
+reset memory. The stock Android shell could see the ramoops node but could
+not read pstore. Never rely on RAM retention after a power loss. Before any
+real kernel experiment, resolve the conflicting memory maps in the
+[board notes](research/kernel.md) and arrange an independent observation
+channel. A console reported by a kernel source file does not establish
+physical access to a UART or its signal voltage.
+
+## Once a trusted Debian system boots
+
+Use the first working channel to review evidence before repeated reboots.
+The [systemd profile](lab.md) keeps bounded journals and requests external
+pstore archiving while retaining the original records during bring-up.
+
+```sh
+systemctl --failed
+journalctl --list-boots
+journalctl -k -b
+journalctl -b -1 -p warning
+journalctl -b -u r8q-health.service -u 'r8q-job@*'
+systemctl list-timers r8q-health.timer
+systemctl status systemd-pstore.service
+ls -l /sys/fs/pstore /var/lib/systemd/pstore
+```
+
+Some queries need administrator access. Empty pstore and a missing previous
+journal are inconclusive. Journal storage may not have been available.
+An abrupt hang can stop CPUs before a panic. Capture time from the observer
+alongside remote uptime and job checkpoints.
+
+| Observation | Investigate first |
+| --- | --- |
+| No early marker | Verify boot-chain acceptance and console routing. Check kernel/DTB pairing. Return to the rehearsed recovery path. |
+| Memory test succeeds but UFS is absent | Check UFS PHY, clocks, regulators and power domain. Avoid formatting and automatic repair. |
+| USB works but Wi-Fi is absent | Inspect PCIe power, board data and ath11k logs. Preserve the USB channel. |
+| SSH accepts a connection but cannot execute a command | Compare heartbeat, load, thermal readings and process progress. ICMP alone cannot rule out a stalled CPU. |
+| Job restarts repeatedly | Inspect exit code, cgroup memory events, disk space and dependencies. Keep the retry cap. |
+| Resets, charging faults or unexplained heat | Stop the test. Return to the known boot path and check the charging stack before adding load. |
+
+## Analyze the optional stock observation
+
+```sh
+python3 tools/summary.py --samples 61 --interval 60 <.local/stock-hour.jsonl
+```
+
+The [summarizer](../tools/summary.py) checks sample order, requested timing
+within three seconds, continuity of uptime and a verified 4 MiB check per
+record. It reports ranges, coverage and the nearest-rank 95th percentile.
+Exit 1 means an incomplete or inconsistent trace. Exit 2 means an unavailable
+or missing link observation. Android Wi-Fi association and USB power are
+sampled indicators. These observations cannot establish packet delivery,
+network continuity between samples or charging control by another kernel.

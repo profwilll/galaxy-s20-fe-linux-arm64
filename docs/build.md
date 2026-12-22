@@ -77,6 +77,7 @@ Elapsed microseconds include allocation and verification. Do not interpret
 the result as sustainable memory bandwidth. The sample count, host elapsed
 time and Android Wi-Fi association indication are added by the test runner.
 This cannot verify the mainline drivers or connectivity after a reboot.
+Analyze the trace using the [diagnostics guide](diagnostics.md).
 
 ## Early diagnostics and the headless DT experiment
 
@@ -96,3 +97,5 @@ pstore access, checks for UFS, USB controllers and power supplies, emits a
 health record on the console and stops. It offers no network service, writable
 shell or real root filesystem. Automatic poweroff is for QEMU only. The
 kernel and BusyBox are GPL-licensed. Keep this generated archive local.
+
+See the [QEMU crash and recovery test](diagnostics.md) for the separate pstore experiment.

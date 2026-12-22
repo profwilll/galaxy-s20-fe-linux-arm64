@@ -1,0 +1,33 @@
+#!/bin/sh
+# Only for the diskless QEMU crash test. Never included in the board initramfs.
+[ "$$" -eq 1 ] || exit 1
+bb=/bin/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+"$bb" mount -t proc proc /proc
+"$bb" mount -t sysfs sysfs /sys
+if ! "$bb" grep -q linux,dummy-virt /sys/firmware/devicetree/base/compatible ||
+    ! "$bb" grep -qw r8q.pstore_test /proc/cmdline; then
+    echo R8Q_UNSUPPORTED_MACHINE
+    while :; do "$bb" sleep 60; done
+fi
+echo R8Q_PSTORE_START
+if ! "$bb" mount -t pstore -o ro pstore /sys/fs/pstore ||
+    ! "$bb" dmesg | "$bb" grep -q 'Registered ramoops as persistent store backend'; then
+    echo R8Q_NO_BACKEND
+    "$bb" poweroff -f
+fi
+if [ -r /sys/fs/pstore/dmesg-ramoops-0 ] || [ -r /sys/fs/pstore/console-ramoops-0 ]; then
+    if "$bb" grep -q 'Attempted to kill init! exitcode=0x00000700' /sys/fs/pstore/dmesg-ramoops-*; then
+        echo R8Q_PREVIOUS_PANIC_FOUND
+    fi
+    if "$bb" grep -q R8Q_LAB_BEFORE_CRASH /sys/fs/pstore/console-ramoops-0; then
+        echo R8Q_PREVIOUS_CONSOLE_FOUND
+    fi
+    echo R8Q_PSTORE_RECOVERED
+    "$bb" poweroff -f
+fi
+echo R8Q_VM_EXIT_INIT
+echo '<2>R8Q_LAB_BEFORE_CRASH' >/dev/kmsg
+# Linux will log the unexpected death of PID 1 and reboot the emulated CPU.
+exit 7

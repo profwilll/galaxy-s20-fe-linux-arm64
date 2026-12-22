@@ -1,0 +1,9 @@
+#!/bin/bash
+# Use a separate archive, never modify or append to the regular early image.
+set -euo pipefail
+cd /work
+sed -e '/^file \/bin\/r8q-health /d' -e 's|/repo/kernel/init |/repo/lab/pstore-init |' \
+    /repo/kernel/initramfs.list >pstore.list
+grep -Fxq 'file /init /repo/lab/pstore-init 0755 0 0' pstore.list
+./gen_init_cpio -t 1797724800 pstore.list | gzip -n -9 >pstore.cpio.gz
+python3 /repo/lab/pstore.py

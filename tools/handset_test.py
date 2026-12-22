@@ -37,9 +37,11 @@ def run():
                 raise RuntimeError("ARM64 memory check failed")
             row["sample"] = i + 1
             row["host_elapsed_s"] = round(time.monotonic() - start, 3)
-            row["wifi_associated"] = adb(
-                *target, "shell", "cmd wifi status | grep -c '^Wifi is connected' || true"
-            ).strip() == b"1"
+            status = adb(
+                *target, "shell", "cmd wifi status 2>/dev/null | awk "
+                "'/^Wifi is connected/ {print 1} /^Wifi is (not connected|disabled)/ {print 0}'"
+            ).strip()
+            row["wifi_associated"] = {b"1": True, b"0": False}.get(status)
             print(json.dumps(row, sort_keys=True), flush=True)
     return 0
 
