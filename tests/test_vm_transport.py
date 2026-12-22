@@ -13,6 +13,18 @@ sys.path.pop(0)
 
 
 class TransportTest(unittest.TestCase):
+    def test_bound_tcg_memory_even_in_client_profile(self):
+        args = vm.command("r8q.lab", ssh=True, kernel=Path(__file__))
+        self.assertIn("tb-size=128", args[args.index("-accel") + 1].split(","))
+
+    def test_version_after_a_setup_banner(self):
+        self.assertEqual(acceptance.version_number(
+            "Package extraction took 19617ms\nGitHub Copilot CLI 1.0.92.\n"), "1.0.92")
+        self.assertEqual(acceptance.version_number("v22.23.3"), "22.23.3")
+        for text in ("Package extraction took 2.1s", "10.0.0.1", ""):
+            with self.assertRaises(ValueError):
+                acceptance.version_number(text)
+
     def test_no_network_interface_by_default(self):
         args = vm.command("r8q.usb_test", kernel=Path(__file__))
         self.assertIn("-nic", args)

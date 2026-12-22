@@ -9,7 +9,12 @@ own device tree. Do not supply the handset DTB to QEMU.
 
 Use [the build prerequisites](build.md). Start in a clean checkout with about
 15 GiB of free disk, 4 GiB of available RAM and time for TCG emulation.
-Do not run overlapping lab targets in one checkout.
+Do not run overlapping lab targets in one checkout. The test limits the
+[TCG translation cache](https://www.qemu.org/docs/master/system/invocation.html)
+to 128 MiB. Full server tests expose 1,536 MiB to the guest. Docker accounts
+for the emulation process and filesystem cache as well as guest RAM. On a
+host with sufficient free memory, `LAB_MEMORY=2800m make vm-clients` gives
+the container more headroom. Keep the host's other services in mind.
 
 ```sh
 make builder

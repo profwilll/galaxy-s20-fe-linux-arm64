@@ -33,7 +33,7 @@ def command(args, *, root=None, profile=None, ssh=False, reboot=False, initrd=No
         raise ValueError("Build the raw ARM64 kernel with make kernel first")
     cmd = [
         "qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a76",
-        "-accel", "tcg,thread=multi", "-smp", "2", "-m", "1536" if ssh else str(EARLY_MIB),
+        "-accel", "tcg,thread=multi,tb-size=128", "-smp", "2", "-m", "1536" if ssh else str(EARLY_MIB),
         "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
         "-device", "virtio-rng-device", "-kernel", str(kernel),
     ]

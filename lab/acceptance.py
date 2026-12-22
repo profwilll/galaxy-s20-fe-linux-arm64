@@ -17,6 +17,13 @@ WORK = vm.WORK
 VERIFY = "/usr/local/libexec/r8q-lab-check-state"
 
 
+def version_number(output):
+    match = re.search(r"(?<![0-9.])([0-9]+\.[0-9]+\.[0-9]+)(?![0-9]|\.[0-9])", output)
+    if not match:
+        raise ValueError("Expected a three-part version in CLI output")
+    return match[1]
+
+
 def keygen(path):
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "lab",
                     "-f", path], check=True)
@@ -184,9 +191,10 @@ class Client:
         for name in commands:
             version = self.shell(f"env CI=true NO_COLOR=1 VERCEL_TELEMETRY_DISABLED=1 "
                                  f"timeout 180 {name} --version 2>&1", timeout=200)
-            if not re.search(r"\d+\.\d+", version):
-                raise RuntimeError(f"No version returned for {name}")
-            print(name, version.splitlines()[0][:100], flush=True)
+            try:
+                print(name, version_number(version), flush=True)
+            except ValueError as exc:
+                raise RuntimeError(f"No version returned for {name}") from exc
 
         if clients:
             marker = self.shell("/usr/local/libexec/r8q-lab-codex", timeout=360)
