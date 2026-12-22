@@ -1,0 +1,87 @@
+# Galaxy S20 FE como servidor Linux ARM64
+
+O alvo é o **SM-G780G/DS**, com Snapdragon 865, codinome `r8q` e produto
+`r8qxx`. O proprietário confirmou a identificação da unidade ensaiada.
+O kernel nativo ainda precisa de validação física. **Não grave no Galaxy os
+arquivos gerados pelo laboratório.** O modelo de 5G e o S20 FE com Exynos
+ficam fora do escopo.
+
+## O que já foi verificado
+
+- No Galaxy com Android 12 original, o ADB identificou a placa, o firmware,
+  o armazenamento e os recursos disponíveis. A coleta de uma hora teve 61
+  amostras válidas. Dez pings ao notebook voltaram pela rede Wi-Fi local.
+- O aparelho executou um cálculo no Node, verificou e guardou o resultado
+  com Python e SQLite e recuperou o arquivo pelo Git. Codex, Copilot, AI
+  Memory, GitHub CLI, Vercel, Supabase e Tailscale informaram suas versões.
+  Os executáveis temporários foram removidos. Nenhuma conta foi migrada.
+- O proprietário acessou o Recovery original e o Download Mode pelos botões.
+  O Android voltou dos dois modos com verificação verde, bootloader bloqueado
+  e os mesmos mapas de partições. O Wi-Fi voltou a responder a dez pings.
+  Nenhum arquivo foi enviado ao modo Download.
+- O Linux 6.18.70 compilado no notebook iniciou numa máquina virtual ARM64.
+  Um teste controlado de falha recuperou o diagnóstico de pânico e a última
+  mensagem do console após uma reinicialização virtual.
+- Os [resultados detalhados](validation.md) distinguem a simulação dos
+  ensaios no aparelho. O celular só foi inicializado com software Samsung.
+
+## Como reproduzir
+
+Use Linux com Docker já autorizado, Bash, Make, compilador C, Python 3.11+,
+Git, curl e xz. Reserve cerca de 15 GiB para o laboratório e execute os
+alvos em sequência. O trabalho mais pesado é feito no notebook.
+
+```sh
+git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
+cd galaxy-s20-fe-linux-arm64
+make test
+make builder
+make lint
+make kernel
+make early
+make pstore
+make rootfs
+make vm
+```
+
+O alvo `pstore` provoca uma falha intencional **apenas em uma VM sem discos**.
+Os detalhes estão nos guias de [compilação](build.md), [diagnóstico](diagnostics.md)
+e [instalação do Debian virtual](lab.md). Os testes com os clientes de
+desenvolvimento exigem também Node 22 e npm 10 no computador.
+
+Para obter um relatório de leitura do celular, use uma versão recente do ADB
+com apenas um aparelho USB autorizado. Guarde o resultado localmente.
+
+```sh
+umask 077
+mkdir -p .local/device
+python3 tools/phone.py probe >.local/device/before.json
+```
+
+Os testes adicionais em Android são opcionais. `python3 tools/wifi_test.py`
+usa o Wi-Fi para alcançar o notebook local. `python3 tools/handset_test.py`
+transfere temporariamente o verificador de memória. `make runtime-test` e
+`make provider-test` transferem pacotes temporários maiores, cada um em uma
+pasta própria, e exigem 2 GiB livres. Consulte [as condições de uso](build.md).
+Nunca publique relatórios brutos, firmware, chaves ou dados da rede.
+
+## Por que o Android continua instalado
+
+A árvore Linux inclui uma descrição da família r8q e partes do suporte a UFS
+e USB. A alimentação do Wi-Fi, o carregamento e a supervisão térmica ainda
+não foram comprovados nesta placa. O [porte comunitário de referência](https://github.com/sitsirK/r8q-arch)
+foi preparado para a família 5G e altera partições. O caminho da
+[LineageOS para a variante LTE](https://wiki.lineageos.org/devices/r8q/install/variant1/)
+exige firmware Android 13. A unidade testada utiliza Android 12. Uma atualização
+pode elevar a revisão mínima permitida para restauração.
+
+A prioridade é validar o Linux nativo e aproveitar o código Samsung como
+referência. Antes de alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
+e o [roteiro de recuperação](recovery.md). Será necessário confirmar que
+existe um conjunto de restauração assinado compatível, uma via de recuperação
+e autorização explícita do proprietário para cada intervenção destrutiva.
+O acesso aos menus de recuperação por si só não comprova a reinstalação.
+
+O notebook continua responsável por compilação, diagnóstico, backups e
+serviços que usam credenciais existentes. O [mapa de migração](hub.md)
+descreve o que pode ser reimplantado gradualmente.

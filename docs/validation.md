@@ -51,6 +51,27 @@ Both the corrected provider test and cleanup passed. No account was enrolled.
 No SSH or Tailscale service was started on the phone. No Android setting,
 boot partition, recovery image or firmware was changed.
 
+### Physical mode rehearsal and two returns to Android
+
+The owner confirmed the SM-G780G/DS retail label and operated the buttons
+on the same test unit. The observer used Linux sysfs for USB enumeration.
+It never initiated an Odin session. The device was idle between steps.
+
+| Check | Observed evidence |
+| --- | --- |
+| Normal boot | Samsung USB `04e8:6860` and authorized ADB |
+| Stock Recovery | Owner confirmed the Android Recovery menu and selected **Reboot system now**. ADB returned with 37 s uptime and Wi-Fi associated. |
+| Download Mode | Owner confirmed the warning and the Downloading screen. USB changed to `04e8:685d`. The local account had read access and no write permission on the USB node. |
+| Return from Download | USB returned to `04e8:6860`. Android reported boot complete with 36 s uptime, Wi-Fi associated and 10/10 ICMP replies to the workstation (36.278 ms mean). |
+
+After each return, the bootloader was locked, Verified Boot remained green
+and the complete probe property allowlist, kernel options, named partition
+map and logical names matched the baseline. Android USB re-enumerated several
+times before settling. A first read during a transition failed and succeeded
+after reconnecting. These tests demonstrate physical access and two normal
+returns to stock Android. No restore was attempted. The screen's account,
+management and rollback details are kept private.
+
 ## Diskless Linux 6.18.70 under QEMU
 
 The cross-compiled Image booted on QEMU virt. The virtual serial console

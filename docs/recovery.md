@@ -1,8 +1,9 @@
 # Stock recovery and first-boot safety
 
-**Hold all device writes.** Only Android-side observations are established on the
-test handset. The physical buttons, Download Mode transport, bootloader eligibility,
-stock image set and recovery procedure still need validation. Recovery here means
+**Hold all firmware and partition writes.** Physical entry into stock
+Recovery and Download Mode has been observed on one confirmed SM-G780G/DS.
+The ability to send a complete image, bootloader eligibility, a compatible
+stock image set and an actual restore remain unverified. Recovery here means
 restoring a bootable, Samsung-signed OS at a permitted revision. The original
 build, user data and hardware trust state may be impossible to restore.
 
@@ -26,6 +27,11 @@ Booting an unofficial kernel can trip the bit and disable Knox-dependent
 features even after a successful stock restore.
 
 ## Rehearse physical access without writing
+
+See [the recorded rehearsal](validation.md#physical-mode-rehearsal-and-two-returns-to-android).
+The test workstation could observe the Download Mode USB device but its user
+lacked permission to write to that device node. No permissions were changed.
+Do not publish a permissive udev rule or run an unreviewed flasher as root.
 
 Arrange a supervised maintenance window with a working screen, buttons, charged
 battery, stable host power and a known data cable. Close all flashing tools.
@@ -61,6 +67,21 @@ Samsung devices first. More than one matching device makes the observation
 ambiguous. USB enumeration alone cannot identify the screen or prove that
 recovery works. Match transitions to the visible menus. Check normal Android
 afterward with [the probe](hardware.md).
+
+After normal Android boot, wait for ADB to reconnect. It can disconnect and
+return more than once during startup. For a locked stock rehearsal compare
+two separate private reports made with the same tool version.
+
+```sh
+umask 077
+python3 tools/phone.py probe >.local/device/after.json
+python3 tools/compare_probes.py .local/device/before.json .local/device/after.json
+```
+
+Save `before.json` using [the probe](hardware.md) **before** the rehearsal.
+The comparison checks the allowlisted properties, kernel options and both
+partition maps. It excludes transient observations such as battery level.
+It cannot compare partition contents or establish the integrity of an image.
 
 ## Prepare a stock restore kit
 
