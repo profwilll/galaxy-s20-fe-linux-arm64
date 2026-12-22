@@ -1,0 +1,39 @@
+#!/bin/bash
+# Build data-only downstream DT references. No Android firmware or OEM build scripts.
+set -euo pipefail
+umask 077
+cd /sources/lineage-dt
+sha256sum --quiet -c /repo/kernel/lineage.sha256
+tmp=$(mktemp -d /work/ref.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+tree=arch/arm64/boot/dts
+compile() {
+    local path=$1 target=$2 stem
+    stem=$(basename "$path" .dts)
+    cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp -I include -I "$tree" \
+        -MD -MF "$tmp/$stem.d" "$path" -o "$tmp/$stem.pps"
+    if ! dtc -I dts -O dtb -@ -a 4 -i "$(dirname "$path")" \
+        -o "$tmp/$target" "$tmp/$stem.pps" 2>"$tmp/$stem.warnings"; then
+        tail -15 "$tmp/$stem.warnings" >&2
+        return 1
+    fi
+}
+compile "$tree/vendor/qcom/kona-v2.1.dts" kona-v2.1.dtb
+for rev in 03 06; do
+    overlay=kona-sec-r8q-eur-overlay-r$rev
+    compile "$tree/samsung/r8q/$overlay.dts" "$overlay.dtbo"
+    nice -n 12 fdtoverlay -i "$tmp/kona-v2.1.dtb" -o "$tmp/candidate-$rev.dtb" "$tmp/$overlay.dtbo"
+    dtc -I dtb -O dts -o /dev/null "$tmp/candidate-$rev.dtb" 2>"$tmp/candidate-$rev.warnings"
+done
+/repo/tests/reference.sh "$tmp"
+/repo/tests/reference-negative.sh "$tmp"
+(
+    cd "$tmp"
+    dtc --version
+    grep -c 'Warning (' ./*.warnings || true
+    sha256sum ./*.dtb ./*.dtbo >SHA256SUMS
+    cat SHA256SUMS
+)
+mkdir -p /work/reference
+mv "$tmp"/* /work/reference/
+echo 'R8Q_REFERENCE_OK. Offline reference only. Do not install or flash.'

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := test
 .NOTPARALLEL:
-.PHONY: tail-builder vm-tailnet verify-kernel usb-kernel vm-usb pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
+.PHONY: reference-dt tail-builder vm-tailnet verify-kernel usb-kernel vm-usb pstore runtime-test provider-test test builder lint health dtb kernel initramfs early bootstrap rootfs clients vm vm-clients
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -9,7 +9,7 @@ builder:
 	docker build --tag r8q-lab:trixie buildenv
 
 lint:
-	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore lab/guest/usb-test lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test'
+	tools/builder bash -c 'shellcheck tools/builder tools/kernel tools/kernel-release tools/verify-kernel tools/fetch-reference tools/lineage-dt tools/fetch tools/health tools/headless-dtb tools/initramfs kernel/init tests/*.sh tools/bootstrap tools/clients tools/pack-* lab/bootstrap lab/seed lab/guest/install lab/guest/end lab/handset-runtime lab/pstore-init tools/pstore lab/guest/usb-test lab/guest/peer-ssh tools/tail-builder lab/guest/tailnet-test'
 
 verify-kernel:
 	tools/verify-kernel
@@ -26,6 +26,10 @@ kernel:
 	tools/fetch kernel
 	tools/builder tools/kernel
 	tools/builder tools/headless-dtb
+
+reference-dt:
+	tools/fetch-reference
+	tools/builder tools/lineage-dt
 
 usb-kernel:
 	tools/fetch kernel

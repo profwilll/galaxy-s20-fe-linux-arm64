@@ -26,6 +26,10 @@ Source review on 2026-12-22. **Build upstream Linux first. Keep handset boot exp
 | Hangs | [The port reports][hangs] CPU stalls even with deep idle disabled and resets on suspend. Check SSH command execution and a userspace heartbeat alongside ICMP during idle and load. |
 | Crash evidence | [Downstream][ram] and [upstream][common] reserve 1 MiB for ramoops at `0x9fa00000` with different record sizes. [The UEFI fork][map] labels the enclosing range ABOOT FV. Verify [retention across warm reset][ramoops] before relying on logs. The [ATD UART][uart] entry establishes neither an accessible connector nor a console. |
 
+See [the reproducible downstream comparison](lineage-dt.md) for the two
+merged EUR references, verified bus paths, outstanding warnings and the
+limits of the MAX77705 implementation already present in mainline.
+
 ## Downstream fallback and reuse
 
 [LineageOS board settings][device] plus [common settings][common-board] select `vendor/kona-perf_defconfig`, `vendor/samsung/kona-sec-common.config` and [`vendor/samsung/r8q.config`][config]. They describe Android boot header v2, a DTB in boot and separate DTBO. Check the original image before packaging. The [4.19.325 kernel][kernel] has [Samsung charging support][charging] and a vendor WLAN stack. Verify dependencies on [Android firmware and daemons][android-fw]. [systemd v257][sd257] warns about kernels below 5.4 and [v258][sd258] requires at least 5.4.

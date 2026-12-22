@@ -1,0 +1,35 @@
+#!/bin/bash
+# No kernel checkout, submodules or upstream build scripts are needed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+rev=9ac73d6d2540da4708564b26e6e8a800136523e4
+repo=https://github.com/LineageOS/android_kernel_samsung_sm8250.git
+root=$PWD
+dest=$root/.local/sources/lineage-dt
+mkdir -p .local/sources
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+check_tree() {
+    (
+        cd "$1"
+        [[ $(git rev-parse HEAD) == "$rev" ]]
+        [[ $(readlink include/dt-bindings/input/linux-event-codes.h) == ../../uapi/linux/input-event-codes.h ]]
+        sha256sum -c --quiet "$root/kernel/lineage.sha256"
+    )
+}
+if [[ -d $dest && ! -L $dest ]]; then
+    check_tree "$dest"
+    exit 0
+fi
+[[ ! -e $dest && ! -L $dest ]]
+tmp=$(mktemp -d .local/sources/reference.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+git -C "$tmp" init -q
+git -C "$tmp" remote add origin "$repo"
+git -C "$tmp" config remote.origin.promisor true
+git -C "$tmp" config remote.origin.partialclonefilter blob:none
+git -C "$tmp" fetch --filter=blob:none --no-tags --depth=1 origin "$rev"
+awk '{print "/" $2}' kernel/lineage.sha256 | git -C "$tmp" sparse-checkout set --no-cone --stdin
+git -C "$tmp" checkout --detach "$rev"
+check_tree "$tmp"
+mv -T "$tmp" "$dest"

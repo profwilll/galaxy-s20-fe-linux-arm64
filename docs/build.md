@@ -58,6 +58,12 @@ kernel targets that share the output directory.
   Building ath11k is insufficient to power up the Wi-Fi chip, and the upstream
   tree still lacks the required charging path. Review [board evidence](research/kernel.md).
 
+## Optional downstream reference
+
+Run `make reference-dt` to reproduce the
+[LineageOS EUR overlay comparison](research/lineage-dt.md). The cached inputs
+and all outputs remain separate from the mainline and headless DTBs.
+
 ## Optional Android-side smoke test
 
 `make health` compiles a static ELF and runs the RAM check via QEMU user mode.
