@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Run a temporary unprivileged ARM64 test over USB. No Android installation."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import time
 
 from phone import adb, probe, transport
+from device_temp import stage
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,15 +26,7 @@ def run():
         return 2
     subprocess.run([ROOT / "tools/builder", "tools/health"], stdout=sys.stderr, check=True)
     binary = ROOT / ".local/work/r8q-health"
-    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    temp = adb(*target, "shell", "mktemp -d /data/local/tmp/r8q-health.XXXXXXXX").decode().strip()
-    if not re.fullmatch(r"/data/local/tmp/r8q-health\.[a-zA-Z0-9]{8}", temp):
-        raise RuntimeError("Unexpected temporary directory. Inspect /data/local/tmp locally.")
-    remote = temp + "/health"
-    try:
-        adb(*target, "push", str(binary), remote)
-        if adb(*target, "shell", "sha256sum", remote).split()[:1] != [digest.encode()]:
-            raise RuntimeError("Uploaded file hash differs. Refusing execution.")
+    with stage(target, binary, "health") as (_, remote):
         adb(*target, "shell", "chmod", "700", remote)
         start = time.monotonic()
         for i in range(opts.samples):
@@ -50,12 +41,6 @@ def run():
                 *target, "shell", "cmd wifi status | grep -c '^Wifi is connected' || true"
             ).strip() == b"1"
             print(json.dumps(row, sort_keys=True), flush=True)
-    finally:
-        try:
-            adb(*target, "shell", f"rm -f {remote} && rmdir {temp} && test ! -e {temp}")
-        except RuntimeError as error:
-            raise RuntimeError(f"Cleanup unconfirmed. Inspect {temp} locally.") from error
-        print("Temporary phone directory removed.", file=sys.stderr)
     return 0
 
 

@@ -142,6 +142,8 @@ def probe(target):
     mismatches = [name for name, expected in required.items() if values.get(name) != expected]
     if not re.fullmatch(r"G780G[A-Z0-9]{8,12}", values.get("ro.bootloader", "")):
         mismatches.append("ro.bootloader")
+    if "ro.build.PDA" in values and not re.fullmatch(r"G780G[A-Z0-9]{8,12}", values["ro.build.PDA"]):
+        mismatches.append("ro.build.PDA")
     if "arm64-v8a" not in values.get("ro.product.cpu.abilist", "").split(","):
         mismatches.append("ro.product.cpu.abilist")
     return {

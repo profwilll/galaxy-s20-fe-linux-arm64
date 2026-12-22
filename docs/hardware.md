@@ -1,6 +1,7 @@
 # SM-G780G/DS hardware record
 
-Observed on one owner-identified SM-G780G/DS on 2026-12-22. Android exposes
+Collected immediately before [the first probe commit](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/6c6dcdc)
+on one owner-identified SM-G780G/DS on 2026-12-22. Android exposes
 `SM-G780G` without a retail suffix. Two slots and dual standby are consistent
 with that label. Confirm it physically before any boot experiment.
 

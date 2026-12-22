@@ -95,3 +95,8 @@ esac
         out = self.probe(VALID.replace("G780GXXS", "G781BXXS"))
         self.assertEqual(out.returncode, 2)
         self.assertIn("ro.bootloader", json.loads(out.stdout)["model_mismatches"])
+
+    def test_other_pda_blocks_upload_candidate_even_with_matching_bootloader(self):
+        result = self.probe(VALID + "ro.build.PDA=G781BXXS3CVJ1\n")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("ro.build.PDA", json.loads(result.stdout)["model_mismatches"])
