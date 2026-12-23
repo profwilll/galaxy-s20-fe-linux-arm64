@@ -21,9 +21,11 @@ Samsung OS. A shared `r8q` codename does not establish model compatibility.
 | ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, supervised offline Codex, checkpoints, warm and cold starts. Separate tests exercise USB serial, SSH over USB, simulated Wi-Fi loss and two Tailscale peers using a local test controller. |
 | Native SM-G780G/DS | Experimental board description. Boot chain, power, thermal control, Wi-Fi, real UFS, physical USB gadget and long-term stability are open. |
 
-Check [measured results and limitations](docs/validation.md) before interpreting
-a successful command. No binary images, user credentials or Samsung firmware
-are distributed here.
+The longest [ARM64 VM trial](docs/validation.md#extended-supervised-agent-runs)
+completed 219 supervised Codex tasks in 16 hours with a scripted local
+provider. A separate 12-hour run completed 164. See the [hourly
+measurements](docs/measurements/README.md) and [limitations](docs/validation.md#what-is-still-unproven).
+No binary images, user credentials or Samsung firmware are distributed here.
 
 ## Reproduce the lab
 

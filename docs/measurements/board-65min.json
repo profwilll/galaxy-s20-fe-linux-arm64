@@ -1,0 +1,98 @@
+{
+  "board_release": "6.18.70-r8q-board-lab",
+  "cold": {
+    "agent_advance": 14,
+    "agent_delta_cpu_us": 391066039,
+    "agent_delta_high_events": 0,
+    "agent_delta_max_events": 0,
+    "agent_delta_throttled_us": 25195367,
+    "agent_ms": {
+      "count": 14,
+      "max": 36774,
+      "p50": 24153,
+      "p95": 36774
+    },
+    "agent_peak_kib": 435252,
+    "agent_peak_tasks": 34,
+    "canary_advance": 130,
+    "duration_s": 3906.0,
+    "max_available_kib": 1358524,
+    "max_sample_age_s": 63,
+    "max_timer_gap_s": 69,
+    "min_available_kib": 1316860,
+    "observations": 66,
+    "ram_us": {
+      "count": 66,
+      "max": 195482,
+      "p50": 70075,
+      "p95": 155485
+    },
+    "timer_advance": 62
+  },
+  "hourly": [
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 363339493,
+      "agent_delta_throttled_us": 22389235,
+      "agent_ms": {
+        "count": 13,
+        "max": 36774,
+        "p50": 24725,
+        "p95": 36774
+      },
+      "canary_advance": 120,
+      "end_minute": 60,
+      "max_age_s": 63,
+      "min_available_kib": 1316860,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 195482,
+        "p50": 70725,
+        "p95": 155485
+      },
+      "timer_advance": 57
+    },
+    {
+      "agent_advance": 1,
+      "agent_delta_cpu_us": 27726546,
+      "agent_delta_throttled_us": 2806132,
+      "agent_ms": {
+        "count": 1,
+        "max": 23915,
+        "p50": 23915,
+        "p95": 23915
+      },
+      "canary_advance": 10,
+      "end_minute": 65,
+      "max_age_s": 10,
+      "min_available_kib": 1349780,
+      "minutes": 5,
+      "ram_us": {
+        "count": 5,
+        "max": 77337,
+        "p50": 66943,
+        "p95": 77337
+      },
+      "timer_advance": 5
+    }
+  ],
+  "initial_agent_counts": [
+    1,
+    3,
+    4
+  ],
+  "initial_checkpoints": [
+    3,
+    18,
+    20
+  ],
+  "last_agent_count": 18,
+  "last_checkpoint": 150,
+  "local_client_checks": true,
+  "ssh_ready_s": {
+    "cold": 74.3,
+    "first": 79.1,
+    "reboot": 79.7
+  }
+}

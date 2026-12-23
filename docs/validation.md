@@ -9,6 +9,7 @@ The tests have no production credentials. Raw logs and identifiers stay local.
 | What ran on the phone? | [Stock Android](#galaxy-s20-fe-with-stock-android-12) and [two returns from service modes](#physical-mode-rehearsal-and-two-returns-to-android) |
 | Can the artifacts be rebuilt? | [Reproduction](#reproduction), [board drivers](#board-driver-experiment) and [storage checks](#ufs-regulator-checks-and-virtual-discovery) |
 | What did the virtual server run? | [Server boots](#debian-13-server-under-qemu-virt), [Codex sessions](#one-hour-of-supervised-codex-tasks-under-arm64-emulation), [one verified edit](#verified-edit-and-recovery-after-a-local-commit) and [development packages](#offline-node-bindings-and-python-api) |
+| How long did the supervised service run? | [16-hour and 12-hour trials](#extended-supervised-agent-runs) and [hourly measurements](measurements/README.md) |
 | How did it handle failures? | [Watchdogs](#stalled-agent-and-bounded-restarts), [backup recovery](#restore-test-with-two-independent-installations) and [abrupt VM stop](#recovery-from-an-abrupt-vm-stop) |
 | Did remote administration survive an outage? | [Simulated networks](#network-and-application-recovery-repeats) and [remaining hardware tests](#what-is-still-unproven) |
 
@@ -479,6 +480,67 @@ the last ext4 check passed. The consoles still recorded the mount
 warning described above and a delayed high-resolution timer interrupt.
 A separate QEMU experiment shared this workstation during the test.
 These timings include software emulation.
+
+## Extended supervised agent runs
+
+Two independent public checkouts completed `make verify-artifacts` and
+`make vm-board-clients` with separate disposable Debian disks. The
+16-hour trial used [4f82c0f](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/4f82c0f).
+The 12-hour trial used [e2ee6e2](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/e2ee6e2)
+with a hardened counter and cached inputs. The periods overlapped on
+one x86-64 workstation. The longest continuous observation was **16 hours
+on QEMU virt**. Each guest booted the same experimental Linux Image with
+its own virtual hardware description.
+
+The real ARM64 Codex CLI used a local scripted provider and shell tools
+as a non-root service. The controller checked a denied workspace write,
+a fresh read challenge and the [other local clients](lab.md#other-local-client-checks).
+SSH authentication, service state, previous boot logs and checkpoint
+progress passed on both installations. Tailscale remained unregistered.
+The [network outage tests](#combined-wi-fi-and-tailscale-outage) used
+separate guests.
+
+| Measurement | [16 hours](measurements/board-16h.json) | [12 hours](measurements/board-12h.json) |
+| --- | ---: | ---: |
+| SSH ready on first, warm and cold boots, s | 55.0, 64.8, 54.5 | 66.2, 75.0, 71.0 |
+| Elapsed after the cold baseline, s | 57,606.5 | 43,205.1 |
+| Cold observations and 4 MiB RAM checks | 961 | 721 |
+| Agent completions during the window | 219 | 164 |
+| Completions per full nominal hour | 13–14 | 13–14 |
+| Canary checkpoints during the window | 1,914 | 1,436 |
+| Final agent and canary counters | 222 and 1,928 | 168 and 1,454 |
+| New health records | 897 | 671 |
+| Longest health gap and oldest sample, s | 70 and 65 | 69 and 67 |
+| Guest MemAvailable, KiB | 1,307,188–1,362,300 | 1,306,552–1,362,076 |
+| Agent peak memory, KiB | 434,692 | 436,472 |
+| Peak agent cgroup task count | 42 | 39 |
+| Agent CPU usage and throttling, s | 5,032.075 and 232.456 | 3,957.222 and 239.728 |
+| Agent task p50 / p95 / maximum, s | 20.212 / 35.739 / 55.668 | 21.135 / 30.460 / 35.885 |
+| RAM check p50 / p95 / maximum, ms | 62.248 / 124.036 / 434.895 | 61.217 / 109.328 / 280.023 |
+
+Both [hourly series](measurements/README.md) showed progress in every
+block. The controller observed at most five nominal minutes between
+agent count increases. The guest checks detected no unexpected restart,
+OOM or task limit hit. The agent's `memory.high` and `memory.max` event
+counts stayed at zero. The outer containers independently reached their
+2,800 MiB limits. Their last sampled `memory.events` counters showed 46
+and 206 max events respectively, with zero OOMs and OOM kills.
+
+The workstation's interactive session was interrupted during the tests.
+Both controllers and VMs continued. A second capture of each container's
+output gave the same numerical report as the original log. Both processes
+exited successfully. Each final filesystem had a clean journal and passed
+all five stages of `e2fsck -fn`. The SHA-256 of each original 5 GiB base
+file matched its own pre-run value.
+
+Both cold consoles recorded one delayed high-resolution timer interrupt
+and repeated `VFS: Mount too revealing` messages. Linux returns
+[`EPERM` at this check](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/fs/namespace.c#L3755-L3758)
+in [both mount paths](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/fs/namespace.c#L4462-L4466).
+The messages alone do not identify the caller or requested mount. The
+specific read and denial tests passed. General containment, real provider
+behavior, physical Wi-Fi, charging and sustained phone operation remain
+unverified.
 
 ## Verified edit and recovery after a local commit
 

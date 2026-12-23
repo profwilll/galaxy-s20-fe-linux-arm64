@@ -50,6 +50,16 @@ ficam fora do escopo.
   A CLI executou uma ferramenta e leu um valor aleatório. O provedor
   local simulado conferiu o resultado. A integração com um modelo
   remoto e o uso prolongado no Galaxy permanecem pendentes.
+- Em [duas execuções mais longas](validation.md#extended-supervised-agent-runs),
+  o Codex ARM64 completou 219 tarefas em 16 horas e 164 tarefas em
+  12 horas. O provedor de teste permaneceu local. As janelas se
+  sobrepuseram em duas VMs independentes. Cada uma manteve o SSH,
+  o progresso e o serviço supervisionado, passou na verificação do
+  sistema de arquivos e preservou a imagem-base. As [medições por
+  hora](measurements/README.md) incluem memória disponível, uso de CPU,
+  duração das tarefas e progresso. O console registrou avisos de
+  montagem e atraso de temporizador. A estabilidade no telefone com
+  Linux nativo ainda precisa ser medida.
 - Em outro [teste isolado](lab.md#recover-an-edited-git-project-before-marking-work-complete),
   o Codex executou um teste que falhava, alterou um script Python em
   um repositório descartável e obteve o resultado correto. A correção

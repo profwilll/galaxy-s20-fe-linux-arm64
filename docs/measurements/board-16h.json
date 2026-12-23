@@ -1,0 +1,420 @@
+{
+  "board_release": "6.18.70-r8q-board-lab",
+  "cold": {
+    "agent_advance": 219,
+    "agent_delta_cpu_us": 5032075047,
+    "agent_delta_high_events": 0,
+    "agent_delta_max_events": 0,
+    "agent_delta_throttled_us": 232455687,
+    "agent_ms": {
+      "count": 219,
+      "max": 55668,
+      "p50": 20212,
+      "p95": 35739
+    },
+    "agent_peak_kib": 434692,
+    "agent_peak_tasks": 42,
+    "canary_advance": 1914,
+    "duration_s": 57606.5,
+    "max_available_kib": 1362300,
+    "max_sample_age_s": 65,
+    "max_timer_gap_s": 70,
+    "min_available_kib": 1307188,
+    "observations": 961,
+    "ram_us": {
+      "count": 961,
+      "max": 434895,
+      "p50": 62248,
+      "p95": 124036
+    },
+    "timer_advance": 897
+  },
+  "hourly": [
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 443666752,
+      "agent_delta_throttled_us": 16828364,
+      "agent_ms": {
+        "count": 13,
+        "max": 55668,
+        "p50": 35613,
+        "p95": 55668
+      },
+      "canary_advance": 119,
+      "end_minute": 60,
+      "max_age_s": 63,
+      "min_available_kib": 1317124,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 434895,
+        "p50": 86375,
+        "p95": 168609
+      },
+      "timer_advance": 57
+    },
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 369984006,
+      "agent_delta_throttled_us": 16498886,
+      "agent_ms": {
+        "count": 13,
+        "max": 37347,
+        "p50": 27084,
+        "p95": 37347
+      },
+      "canary_advance": 120,
+      "end_minute": 120,
+      "max_age_s": 62,
+      "min_available_kib": 1309816,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 181599,
+        "p50": 79387,
+        "p95": 154146
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 332866246,
+      "agent_delta_throttled_us": 15667953,
+      "agent_ms": {
+        "count": 14,
+        "max": 37456,
+        "p50": 20535,
+        "p95": 37456
+      },
+      "canary_advance": 119,
+      "end_minute": 180,
+      "max_age_s": 65,
+      "min_available_kib": 1308596,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 259613,
+        "p50": 65946,
+        "p95": 169676
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 344101299,
+      "agent_delta_throttled_us": 15862040,
+      "agent_ms": {
+        "count": 13,
+        "max": 38078,
+        "p50": 26462,
+        "p95": 38078
+      },
+      "canary_advance": 119,
+      "end_minute": 240,
+      "max_age_s": 65,
+      "min_available_kib": 1316644,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 267989,
+        "p50": 75687,
+        "p95": 187396
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 324253011,
+      "agent_delta_throttled_us": 17070216,
+      "agent_ms": {
+        "count": 14,
+        "max": 35349,
+        "p50": 19699,
+        "p95": 35349
+      },
+      "canary_advance": 120,
+      "end_minute": 300,
+      "max_age_s": 60,
+      "min_available_kib": 1324044,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 177755,
+        "p50": 62976,
+        "p95": 97998
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 306340701,
+      "agent_delta_throttled_us": 14262454,
+      "agent_ms": {
+        "count": 14,
+        "max": 26154,
+        "p50": 19963,
+        "p95": 26154
+      },
+      "canary_advance": 120,
+      "end_minute": 360,
+      "max_age_s": 64,
+      "min_available_kib": 1322536,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 169453,
+        "p50": 63359,
+        "p95": 101878
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 292161578,
+      "agent_delta_throttled_us": 16153478,
+      "agent_ms": {
+        "count": 14,
+        "max": 21931,
+        "p50": 18673,
+        "p95": 21931
+      },
+      "canary_advance": 119,
+      "end_minute": 420,
+      "max_age_s": 59,
+      "min_available_kib": 1326484,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 183342,
+        "p50": 61480,
+        "p95": 90206
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 294021418,
+      "agent_delta_throttled_us": 12838334,
+      "agent_ms": {
+        "count": 14,
+        "max": 25037,
+        "p50": 18946,
+        "p95": 25037
+      },
+      "canary_advance": 120,
+      "end_minute": 480,
+      "max_age_s": 58,
+      "min_available_kib": 1316100,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 182225,
+        "p50": 60642,
+        "p95": 94201
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 283172890,
+      "agent_delta_throttled_us": 13434228,
+      "agent_ms": {
+        "count": 13,
+        "max": 23694,
+        "p50": 19346,
+        "p95": 23694
+      },
+      "canary_advance": 120,
+      "end_minute": 540,
+      "max_age_s": 59,
+      "min_available_kib": 1317712,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 177184,
+        "p50": 60750,
+        "p95": 95221
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 283767744,
+      "agent_delta_throttled_us": 13201375,
+      "agent_ms": {
+        "count": 14,
+        "max": 25314,
+        "p50": 19040,
+        "p95": 25314
+      },
+      "canary_advance": 120,
+      "end_minute": 600,
+      "max_age_s": 59,
+      "min_available_kib": 1318744,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 143433,
+        "p50": 60630,
+        "p95": 125298
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 334018149,
+      "agent_delta_throttled_us": 17939026,
+      "agent_ms": {
+        "count": 14,
+        "max": 28686,
+        "p50": 21786,
+        "p95": 28686
+      },
+      "canary_advance": 119,
+      "end_minute": 660,
+      "max_age_s": 59,
+      "min_available_kib": 1324120,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 103431,
+        "p50": 59994,
+        "p95": 92825
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 289705441,
+      "agent_delta_throttled_us": 12414723,
+      "agent_ms": {
+        "count": 14,
+        "max": 26744,
+        "p50": 19061,
+        "p95": 26744
+      },
+      "canary_advance": 120,
+      "end_minute": 720,
+      "max_age_s": 60,
+      "min_available_kib": 1307188,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 176356,
+        "p50": 59745,
+        "p95": 103412
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 296802393,
+      "agent_delta_throttled_us": 12489733,
+      "agent_ms": {
+        "count": 14,
+        "max": 25117,
+        "p50": 19400,
+        "p95": 25117
+      },
+      "canary_advance": 120,
+      "end_minute": 780,
+      "max_age_s": 59,
+      "min_available_kib": 1314336,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 183705,
+        "p50": 60286,
+        "p95": 116203
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 287497695,
+      "agent_delta_throttled_us": 12622179,
+      "agent_ms": {
+        "count": 14,
+        "max": 23298,
+        "p50": 18403,
+        "p95": 23298
+      },
+      "canary_advance": 119,
+      "end_minute": 840,
+      "max_age_s": 62,
+      "min_available_kib": 1315476,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 214325,
+        "p50": 60359,
+        "p95": 106157
+      },
+      "timer_advance": 56
+    },
+    {
+      "agent_advance": 13,
+      "agent_delta_cpu_us": 266987498,
+      "agent_delta_throttled_us": 10967397,
+      "agent_ms": {
+        "count": 13,
+        "max": 23075,
+        "p50": 19301,
+        "p95": 23075
+      },
+      "canary_advance": 120,
+      "end_minute": 900,
+      "max_age_s": 59,
+      "min_available_kib": 1312376,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 115754,
+        "p50": 59835,
+        "p95": 86853
+      },
+      "timer_advance": 55
+    },
+    {
+      "agent_advance": 14,
+      "agent_delta_cpu_us": 282728226,
+      "agent_delta_throttled_us": 14205301,
+      "agent_ms": {
+        "count": 14,
+        "max": 22032,
+        "p50": 18435,
+        "p95": 22032
+      },
+      "canary_advance": 120,
+      "end_minute": 960,
+      "max_age_s": 60,
+      "min_available_kib": 1324696,
+      "minutes": 60,
+      "ram_us": {
+        "count": 60,
+        "max": 105808,
+        "p50": 60164,
+        "p95": 90986
+      },
+      "timer_advance": 57
+    }
+  ],
+  "initial_agent_counts": [
+    1,
+    2,
+    3
+  ],
+  "initial_checkpoints": [
+    2,
+    12,
+    14
+  ],
+  "last_agent_count": 222,
+  "last_checkpoint": 1928,
+  "local_client_checks": true,
+  "ssh_ready_s": {
+    "cold": 54.5,
+    "first": 55.0,
+    "reboot": 64.8
+  }
+}

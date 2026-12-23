@@ -199,6 +199,9 @@ Each newly recorded task contributes once. A row with no completions
 has `agent_ms` set to `null`. A partial log is rejected while a test
 is in progress.
 
+See the [65-minute, 16-hour and 12-hour reports](measurements/README.md)
+for complete examples, build revisions, resource limits and units.
+
 ## Recover a stalled agent and bound repeated failures
 
 After `make rootfs` and `make board-kernel`, run `make vm-watchdog`.
