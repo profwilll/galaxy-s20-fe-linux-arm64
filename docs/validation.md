@@ -1,6 +1,6 @@
 # Validation record
 
-Measurements from 2026-12-22. The [handset](hardware.md), the emulated
+Measurements from 2026-12-22 and 2026-12-23. The [handset](hardware.md), the emulated
 ARM64 machine and the x86-64 build host are three separate test environments.
 The tests have no production credentials. Raw logs and identifiers stay local.
 
@@ -258,6 +258,26 @@ configuration of the experimental board kernel. The
 [policy review](research/kernel.md#cpu-idle-and-hardware-watchdog-comparison)
 covers the differences between the Android post-boot service and Linux.
 No physical power state transition or watchdog was tested.
+
+### Charging sensor comparison
+
+`make board-sensors` confirmed the [missing PM8150L inputs](research/lineage-dt.md#trace-charging-temperature-inputs)
+in the headless tree. All four compiled downstream candidates agreed
+on the provider, four consumer names, three ADC channels and two thermal
+monitor links. Five conversion tables each had 23 ordered pairs. The
+tables matched across the four trees. Within each tree battery and
+wireless charging had identical tables and shared a channel number.
+
+The [negative test](../tests/charge-sensors-negative.sh) rejected ten
+changes in disposable copies. These included enabling the charger bus,
+adding an SPMI device, collapsing four channel names into one string,
+swapping inputs, pointing a zone at the ADC instead of the monitor,
+changing an inherited channel, disabling the PMIC, altering a boolean
+property, truncating a table and changing one value while preserving
+order. The single-string case originally passed because `fdtget -ts`
+joins strings with spaces. The checker now compares exact bytes for
+string properties, including NUL separators. No driver was enabled and
+no physical charging test was attempted.
 
 ### Linux binding validation
 

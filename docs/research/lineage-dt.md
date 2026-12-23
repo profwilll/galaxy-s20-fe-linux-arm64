@@ -66,6 +66,73 @@ thermal protection, PMIC interrupt routing and direct-charger arbitration
 with the actual board and Samsung sources. Do not copy current or voltage
 settings from other models.
 
+### Trace charging temperature inputs
+
+Run `make board-kernel downstream-history board-sensors` in a prepared
+[builder](../build.md). The [offline checker](../../tools/charge_sensors.py)
+compares five compiled files. It resolves phandles within each file and
+checks the two thermal monitor links separately from the battery consumer.
+Success means the known gap is still present. Revisit the checks when
+adding any power hardware. Nothing in this test accesses physical sensors.
+
+The [Samsung common tree in Linux](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi#L5-L7)
+includes PM8150. Our compiled headless tree has only SPMI addresses 0 and
+1 under the controller at 0xc440000. Its ADC at address 0 cannot satisfy
+the downstream references to address 4. The separate upstream
+[PM8150L description](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/arch/arm64/boot/dts/qcom/pm8150l.dtsi#L41-L100)
+defines ground, a reference voltage and die temperature on its ADC and
+leaves its thermal monitor disabled. Including that file alone would
+still leave the board channels unspecified.
+
+Both LineageOS candidates and both [historical overlays](https://github.com/ASKSAP/android_kernel_samsung_r8q/blob/f823c51ab5fc1ebeb5d504b35878c769896d6780/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-eur-overlay-r06.dts#L11413-L11415)
+give the same [battery input list](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/drivers/battery-data-r8q-common.dtsi#L447-L459).
+All four entries select the same ADC provider at SPMI address 4, offset
+0x3100. They reference **three** distinct channels.
+
+| Battery consumer name | ADC channel | Additional evidence in the compiled trees |
+| --- | --- | --- |
+| `adc-temp` | 0x52 | Shares the input and conversion table with wireless charging |
+| `adc-chg-temp` | 0x4f | Both `chg_thm` and `pa_therm2@4f` use this number |
+| `adc-wpc-temp` | 0x52 | The WPC thermal zone uses the monitor at offset 0x3500 |
+| `adc-usb-temp` | 0x4d | USB uses that monitor too. Both `usb_thm` and `camera_flash_therm@4d` use this number |
+
+The [inherited nodes](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/vendor/qcom/kona-mtp.dtsi#L353-L386)
+and the [board nodes](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/drivers/battery-data-r8q-common.dtsi#L24-L55)
+illustrate why names alone cannot identify thermistors. The WPC pin state
+uses `gpio5` while channel 0x52 is named `ADC_GPIO1_PU2` in the
+[ADC header](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/include/dt-bindings/iio/qcom,spmi-vadc.h#L165-L174).
+These labels belong to different interfaces. Do not derive GPIO settings
+from their numbers. Both [thermal zones](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-pm-common.dtsi#L250-L268)
+select the [user_space governor](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/arch/arm64/boot/dts/samsung/r8q/kona-sec-r8q-pm-common.dtsi#L291-L319).
+A headless Linux system would need to account for the policy implemented
+outside the kernel.
+
+#### The ADC values have different meanings
+
+1. The stock configuration includes `CONFIG_BATTERY_SAMSUNG=y` and
+   `CONFIG_BATTERY_SAMSUNG_V2=y`. With this first switch, the reviewed
+   [downstream ADC5 driver](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/iio/adc/qcom-spmi-adc5.c#L904-L942)
+   declares these three channels as voltages. The battery driver reads
+   [processed IIO values](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_adc.c#L63-L75)
+   and uses [per-input conversion tables](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_adc.c#L279-L370).
+   [Direct charging](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_battery.c#L4050-L4062)
+   has a separate conditional path through a charger property.
+2. The non-factory code can [estimate battery temperature using USB temperature](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_battery.c#L3936-L3953)
+   when a WPC reading is invalid. It applies this [before storing the result](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_battery.c#L4174-L4180).
+   This does not establish which code ran on the stock test unit or
+   whether a fallback occurred. Treat its battery readings as reported
+   values without independent calibration.
+3. Linux 6.18.70 names the same [numeric inputs](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/include/dt-bindings/iio/qcom,spmi-vadc.h#L165-L170)
+   as 100 kΩ pull-up channels. Its [ADC5 driver](https://github.com/gregkh/linux/blob/faea3d7bf80f735e5d82e7aff9702cf9001fdb07/drivers/iio/adc/qcom-spmi-adc5.c#L548-L557)
+   selects temperature conversion for all three. Applying the Samsung
+   voltage tables to these processed temperatures would be a unit error.
+
+Before enabling a consumer, verify the exact PCB and stock overlay, pin
+multiplexing, physical sensor placement, transfer functions and failure
+handling. Confirm the units at every interface and compare against an
+independent instrument. Preserve independent hardware protections. A
+successful CPU TSENS check offers no evidence about battery protection.
+
 ### Warnings and limits
 
 DTC 1.7.2 reported 72 warnings on the base and 309 and 311 on the two

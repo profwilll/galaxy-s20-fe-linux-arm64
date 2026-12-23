@@ -72,6 +72,11 @@ board-ufs: board-audit
 		for ref in /work/{reference,aucb}/candidate-{03,06}.dtb; do \
 		/repo/tests/ufs-wiring.sh "$$ref" downstream; done; /repo/tests/ufs-wiring-negative.sh'
 
+.PHONY: board-sensors
+board-sensors: board-audit
+	tools/builder bash -ec 'python3 tools/charge_sensors.py /work/board-kernel/sm8250-samsung-r8q-headless.dtb \
+		/work/{reference,aucb}/candidate-{03,06}.dtb; bash tests/charge-sensors-negative.sh'
+
 .PHONY: vm-handoff
 vm-handoff: board-audit initramfs
 	tools/builder python3 lab/handoff.py

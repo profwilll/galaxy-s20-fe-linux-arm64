@@ -125,6 +125,9 @@ any overlay or importing GPIO assignments.
 `CCIC_MAX77705` were built in. These selections and the power-supply entries
 are evidence for investigating the downstream stack. A compiled driver by
 itself cannot establish which chips are populated or which mode is active.
+The saved configuration also enables IIO, QCOM_SPMI_ADC5, BATTERY_SAMSUNG
+and BATTERY_SAMSUNG_V2. See the [charging sensor comparison](research/lineage-dt.md#trace-charging-temperature-inputs)
+before interpreting reported temperatures or choosing a battery driver.
 
 ### Check the observed overlay index offline
 

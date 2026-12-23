@@ -58,7 +58,7 @@ for Debian, service checks, agent tests and longer observations. The
 | Verify persistence and offline command-line clients for an hour | `make rootfs vm-clients MINUTES=60` (requires Node 22 and npm 10) |
 | Diskless USB diagnostics and SSH over a second emulated USB link | `make usb-kernel early-usb rootfs vm-usb` |
 | Scan synthetic UFS logical units without mounting them | `make ufs-kernel vm-ufs` |
-| Check UFS wiring and idle states against four downstream candidates | `make board-kernel downstream-history board-ufs board-idle` |
+| Check UFS, idle states and the [missing charging sensor paths](docs/research/lineage-dt.md#trace-charging-temperature-inputs) against four downstream candidates | `make board-kernel downstream-history board-ufs board-idle board-sensors` |
 | Test a virtual hardware watchdog and retained crash logs | `make timer-kernel vm-timer-reset` |
 | [Recover a verified Codex edit](docs/lab.md#recover-an-edited-git-project-before-marking-work-complete) after a controlled service failure | `make rootfs board-kernel vm-workspace` (requires Node 22 and npm 10) |
 | Check server recovery after a stalled agent or a full test volume | `make rootfs board-kernel vm-watchdog` (requires Node 22 and npm 10) |

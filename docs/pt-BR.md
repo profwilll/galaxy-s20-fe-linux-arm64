@@ -75,6 +75,12 @@ ficam fora do escopo.
 - As [árvores da LineageOS](research/lineage-dt.md) indicaram faixas de
   memória reservada que divergem do Linux principal. Ainda faltam os
   arquivos da versão exata do Galaxy para comparar a seleção feita no boot.
+- A [análise dos sensores](research/lineage-dt.md#trace-charging-temperature-inputs)
+  encontrou quatro entradas de temperatura associadas a três canais no
+  PM8150L. A árvore Linux compilada omite esse componente. O driver
+  Samsung estudado fornece tensões para conversão pela pilha da bateria.
+  O Linux principal já converte esses canais em temperatura. Os sensores
+  da CPU sozinhos não comprovam a proteção térmica da bateria.
 - Os [resultados detalhados](validation.md) distinguem a simulação dos
   ensaios no aparelho. O celular só foi inicializado com software Samsung.
 
@@ -113,7 +119,7 @@ make early-usb
 make vm-usb
 # Comparação das árvores de referência, incluindo duas revisões de placa
 make downstream-history check-board
-make board-ufs board-idle
+make board-ufs board-idle board-sensors
 # Tailscale e perda do Wi-Fi em uma rede isolada
 make vm-tailnet
 make wifi-kernel
