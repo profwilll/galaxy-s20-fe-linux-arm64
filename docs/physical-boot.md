@@ -134,3 +134,37 @@ after the console warning. The separate ACM channel worked.
 
 The initial Wi-Fi failures and the subsequent automatic return to RAM
 are recorded in the [radio log](native-debian.md#radio-bring-up).
+
+## Unattended server
+
+Subsequent tests on the same handset established the following sequence.
+The numbers refer to full Debian boots. They exclude Download Mode and
+the two early RAM rescue sessions.
+
+| Boot | Evidence |
+| --- | --- |
+| 4 | Disabling qcacld IPA offload while retaining SMMU translation allowed association, a DHCP lease, DNS, NTP and key-only OpenSSH over Wi-Fi. The operator replaced the one-boot marker with the regular deployment file, verified its mode and contents, and synced. |
+| 5 | A normal reboot returned to the internal ext4 root. The WLAN fallback MAC and DHCP address had changed. A new tailnet node joined. With USB physically removed, the port disappeared and the handset reported `not attached`, `Discharging` and `usb_online=0`. New SSH sessions succeeded independently over Wi-Fi and Tailscale. |
+| 6 | A reboot requested over the tunnel returned with the same tailnet address, host key and two newly authorized application sessions. The driver read the private address table and changed the local bit. Two remaining issues were a procfs mount error in the Codex sandbox and missing nftables NAT support. |
+| 7 | A verified [kernel update](native-build.md#kernel) fixed all three issues. The new boot image retained the previous ramdisk and original four DTBs byte for byte. The running config and both modified partition readbacks matched the build. RECOVERY and DTBO retained their original hashes. The trial was accepted. |
+| 8 | An ordinary Tailscale-initiated reboot required no buttons. A new SSH connection using the previous LAN lease succeeded at 13 seconds of kernel uptime. Another over the previous tunnel address succeeded at 21 seconds. The two boot IDs differed. No USB console was opened. The power unit, tmux session, NTP and service logins returned. |
+
+For the seventh boot the Debian operator used `systemctl reboot --reboot-argument=download`
+on the identified CVJ1 device. The same USB port reported the Samsung
+download interface 5.77 seconds after monitoring began. The isolated
+transport verified the model, release, region and capacity again. An
+initial read of the host's mode 0600 images from a container without
+capabilities failed before transfer. Staging the two files in a
+private, disposable tmpfs and checking both digests inside the container
+resolved this without widening access to the host files. The same two
+explicit partition mappings were used. The ACM interface appeared
+32.56 seconds after the Download Mode disconnect.
+
+On boot 7 a second eight-second radio block removed the IPv4 address.
+Association and IPv4 returned within 3.08 seconds of unblocking. Both
+SSH paths worked and the tunnel reported zero alerts. Independently,
+terminating the supplicant's main process triggered one systemd restart.
+After 19 one-second polling iterations the new process had carrier and
+an IPv4 lease. No one manually reconnected the network. These checks
+do not establish recovery after a fully depleted battery or a router
+change. See the [operating guide](server.md) for the development tests.

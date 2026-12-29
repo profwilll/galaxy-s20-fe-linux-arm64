@@ -2,8 +2,10 @@
 
 O alvo é o **SM-G780G/DS**, com Snapdragon 865, codinome `r8q` e produto
 `r8qxx`. O proprietário confirmou a identificação da unidade ensaiada.
-O [Debian 13.8 iniciou no aparelho](physical-boot.md), com systemd e raiz
-ext4 na UFS interna. **Não grave no Galaxy os
+O [Debian 13.8 funciona no aparelho](physical-boot.md#unattended-server),
+com systemd, raiz ext4 na UFS interna e acesso SSH pelo Wi-Fi e pelo
+Tailscale. O servidor aceitou conexões na bateria com o cabo removido.
+**Não grave no Galaxy os
 arquivos gerados pelo laboratório.** O modelo de 5G e o S20 FE com Exynos
 ficam fora do escopo.
 
@@ -12,6 +14,28 @@ separa a [porta de diagnóstico USB](native-usb.md) da [imagem Debian
 nativa](native-debian.md). O ambiente inicial pode ser diagnosticado
 antes de montar o armazenamento. A chave SSH do operador dá acesso
 administrativo e deve ficar fora do Git. A conta dos agentes é separada.
+
+## Uso do servidor
+
+Na primeira conexão, confira a impressão digital da chave do servidor
+por um canal independente. Gere uma chave Ed25519 em cada cliente e
+cadastre somente a parte pública. Com o Tailscale ligado, o nome do
+servidor no MagicDNS é `r8q-debian`. O usuário SSH é `operator`. Essa
+conta tem acesso administrativo via sudo. A senha e o login remoto de
+root ficam bloqueados. Veja o [guia de operação](server.md).
+
+```sh
+ssh operator@r8q-debian
+r8q-status
+sudo -iu agent tmux attach-session -t hub
+```
+
+Para sair sem encerrar uma tarefa, pressione `Ctrl-b`, solte e
+pressione `d`. A sessão sobrevive ao fechamento do SSH. Depois de
+reiniciar o aparelho, o systemd cria uma sessão vazia. Salve o
+trabalho e os pontos de retomada antes de reiniciar. A raiz não
+tem criptografia e o bootloader está desbloqueado. Mantenha controle
+físico do aparelho e limite os privilégios das contas.
 
 ## O que já foi verificado
 
@@ -24,7 +48,19 @@ administrativo e deve ficar fora do Git. A conta dos agentes é separada.
   conferidos os 5 GiB escritos antes da primeira montagem. Após o boot
   do Debian, a expansão online deixou o sistema de arquivos com 223 GiB.
   O telefone voltou a iniciar sem botões e manteve a chave do SSH.
-  A conta dos agentes executou Node.js e a CLI do Codex.
+  A conta dos agentes executou Node.js, Python e Git. O próprio
+  aparelho criou e publicou [uma alteração testada](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/994c267981eae1ac2f14006f5f61f047fcfaa4c7).
+  Uma sessão autenticada do Codex executou os quatro testes dessa mudança.
+- O rádio QCA6390 precisou de um servidor de nomes QRTR, uma segunda
+  assinatura de notificações WLFW e da separação entre a tradução de
+  endereços de memória e a aceleração de pacotes IPA. A tentativa de
+  ativar IPA provocou falha do kernel. O resgate em RAM funcionou.
+  **Não ative IPA nesta configuração.** Veja o [diagnóstico](native-debian.md#radio-bring-up).
+- Após oito segundos de interrupção do Wi-Fi, a associação e o endereço
+  IPv4 voltaram em 3,08 segundos. Depois de reiniciar pelo Tailscale,
+  a rede local voltou com o mesmo endereço e o túnel aceitou uma nova
+  sessão SSH. A política de energia e as sessões das contas permaneceram.
+  O monitor registra temperatura, alimentação e memória a cada minuto.
 - No Galaxy com Android 12 original, o ADB identificou a placa, o firmware,
   o armazenamento e os recursos disponíveis. A coleta de uma hora teve 61
   amostras válidas. Dez pings ao notebook voltaram pela rede Wi-Fi local.

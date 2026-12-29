@@ -1,5 +1,13 @@
 # Migrating a development hub
 
+The [native installation](server.md) now runs the ARM64 development
+clients. On 2026-12-29 the physical handset published a tested change
+to this repository and ran the provisioning tests with an authenticated
+Codex session. Vercel, Supabase and AI Memory passed isolated client
+checks. The workstation still owns its existing schedulers and services.
+The comparison below records the earlier migration planning and lab
+baseline.
+
 Re-run `python3 tools/host.py --projects /path/to/projects` privately. The tool
 looks at immediate Git folders, tests marker existence and reports counts,
 known tools and selected service states. It skips linked directories and this

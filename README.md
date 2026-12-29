@@ -1,14 +1,16 @@
 # Galaxy S20 FE Linux ARM64
 
 A headless Linux bring-up project for the **Samsung Galaxy S20 FE SM-G780G/DS**
-(LTE, Snapdragon 865, SM8250, `r8qxx`). The intended service is a small
-Debian development host with OpenSSH, Tailscale, bounded background jobs
-and command-line AI clients.
+(LTE, Snapdragon 865, SM8250, `r8qxx`). One handset runs a small Debian
+development server with OpenSSH, Tailscale, a resource-limited tmux
+session and ARM64 command-line clients.
 
-**[Debian 13 booted natively on one SM-G780G/DS](docs/physical-boot.md).**
-The phone used its original CVJ1 bootloader and DTBs, Linux 4.19.325
-with Samsung board drivers, and systemd on internal UFS. The separate
-6.18.70 builds target the lab. **Do not flash the lab artifacts.**
+**[Debian 13 runs natively over Wi-Fi](docs/physical-boot.md#unattended-server).**
+The phone uses its original CVJ1 bootloader and DTBs, Linux 4.19.325
+with Samsung board drivers and systemd on internal UFS. SSH worked
+on battery with USB unplugged. The handset ran a live Codex task
+and [published its own tested change](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/994c267981eae1ac2f14006f5f61f047fcfaa4c7).
+The separate 6.18.70 builds target the lab. **Do not flash the lab artifacts.**
 There is no universal installer. A shared `r8q` codename does not establish
 model compatibility. Read the [recovery limitations](docs/recovery.md).
 
@@ -22,7 +24,7 @@ model compatibility. Read the [recovery limitations](docs/recovery.md).
 | Physical SM-G780G/DS, stock Android | [Hardware inventory](docs/hardware.md), a one-hour observation, Wi-Fi checks, a temporary Node → Python/SQLite → Git workload and [two returns to Android](docs/validation.md#physical-mode-rehearsal-and-two-returns-to-android) after entering Recovery and Download Mode. |
 | Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a diagnostic initramfs. [Downstream comparison](docs/research/lineage-dt.md) of reserved RAM, WLAN, power and thermal wiring. |
 | ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, supervised offline Codex, checkpoints, warm and cold starts. Separate tests exercise USB serial, SSH over USB, simulated Wi-Fi loss and two Tailscale peers using a local test controller. |
-| Native SM-G780G/DS | [USB rescue and Debian](docs/physical-boot.md), authenticated SSH over ACM, readback and expansion of the root filesystem, systemd, terminal, telemetry and ARM64 clients. Follow the [Wi-Fi bring-up](docs/native-debian.md#radio-bring-up) for remaining work. |
+| Native SM-G780G/DS | [USB rescue and Debian](docs/physical-boot.md), a 223 GiB ext4 root, [Wi-Fi recovery](docs/native-debian.md#radio-bring-up), key-only OpenSSH over LAN and Tailscale, reboot without buttons, [temperature and charge monitoring](docs/native-debian.md#power-and-temperature), GitHub and Codex. |
 
 The longest [ARM64 VM trial](docs/validation.md#extended-supervised-agent-runs)
 completed 219 supervised Codex tasks in 16 hours with a scripted local
@@ -37,6 +39,10 @@ The [firmware and UFS observations](docs/physical.md) determine the
 [ACM console](docs/native-usb.md) for diagnosis. The [native Debian
 profile](docs/native-debian.md) stages services and ARM64 clients on
 a separate copy of the base. None of these build steps writes a handset.
+See [operating the server](docs/server.md) for key enrollment, checks
+after reboot and the tested development workflow. The unlocked phone
+uses an unencrypted root filesystem and an older board kernel. Keep
+physical control of it and limit the privileges of accounts on the device.
 
 ## Reproduce the lab
 

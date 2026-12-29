@@ -1,0 +1,204 @@
+# Operating the native Debian server
+
+This guide starts after [the first physical boots](physical-boot.md).
+It describes one SM-G780G/DS running Debian 13.8 on UFS with the
+[CVJ1 board kernel](native-build.md). Keep the recovery material and
+the dedicated operator key on a trusted workstation. The unlocked
+bootloader, unencrypted root filesystem and older 4.19 branch make
+physical custody and restricted access important. Do not store
+production secrets on an unattended test unit.
+
+## Establish a verified management path
+
+1. From a trusted existing session on the handset, get its public
+   Ed25519 host fingerprint with
+   `sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+   Verify the value over an independent channel when enrolling
+   each client. Never accept a changed key without investigating.
+2. Start with the dedicated login over the
+   [USB console](native-usb.md). Confirm the intended access point
+   privately and run `r8q-status`. The time and tunnel checks may
+   still be pending. Test a new key-only SSH connection over the
+   local wireless network before touching the radio.
+3. From the handset, run the following command once and approve
+   the link privately in the intended tailnet. The device creates
+   its own machine identity. Review the tailnet policy first and
+   maintain access only for intended administrators.
+
+```sh
+sudo tailscale up --hostname=r8q-debian --accept-routes=false --accept-dns=false --ssh=false
+```
+
+This uses [Tailscale as a network interface](https://tailscale.com/docs/reference/tailscale-cli/up).
+OpenSSH authenticates clients on both networks. The handset uses
+DHCP DNS and advertises no subnet or exit routes. On other clients,
+use `r8q-debian` if MagicDNS is enabled, or the node's private tailnet
+address. A working ping alone cannot verify SSH. Keep the enrollment URL,
+addresses, state files and peer lists private. Plan for key expiration
+and access revocation.
+
+The tested hardware uses the native nftables backend. At bring-up an
+IPv4 postrouting error revealed missing family-specific NAT support.
+Trying an iptables frontend also resulted in a MARK rule error.
+With the [new kernel fragment](../kernel/kona-debian.config) and the
+original nftables-only userspace, the tunnel installed input, forwarding
+and postrouting chains for both IP families and reported no health
+alerts. No firewall override was needed. See the
+[firewall mode documentation](https://tailscale.com/docs/features/firewall-mode).
+
+## Enroll another client
+
+The `operator` account has full administrative sudo access. Give each
+trusted device its own key. On Windows the following PowerShell commands
+create a new key at a dedicated path. Keep an existing key intact and
+choose a strong passphrase. On a mobile SSH client generate an Ed25519
+key in that client's key manager.
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+ssh-keygen -t ed25519 -f "$HOME\.ssh\r8q_s20" -C r8q-windows
+Get-Content "$HOME\.ssh\r8q_s20.pub"
+```
+
+Transfer **only the public line** to the trusted operator. Verify it
+using `ssh-keygen -lf`. Preserve the original login in
+`/home/operator/.ssh/authorized_keys`. Append one verified entry per
+device. An optional [OpenSSH source restriction](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT)
+limits it to that client's two tailnet addresses. Replace the bracketed
+fields locally before use.
+
+```text
+from="<client-tailnet-IPv4>,<client-tailnet-IPv6>",no-agent-forwarding,no-X11-forwarding ssh-ed25519 <public-key-data> <client-label>
+```
+
+Keep `.ssh` mode 0700 and `authorized_keys` mode 0600 under the
+operator's ownership. Use `sudo sshd -t`, then test from the
+client while the original session is still open. The key file is
+read at login. A daemon restart is unnecessary. If a client is
+removed or replaced, revoke its line and inspect the corresponding
+tailnet membership.
+
+```powershell
+ssh -o IdentitiesOnly=yes -i "$HOME\.ssh\r8q_s20" operator@r8q-debian "hostname && whoami"
+ssh -o IdentitiesOnly=yes -i "$HOME\.ssh\r8q_s20" operator@r8q-debian
+```
+
+For a phone client use host `r8q-debian`, TCP port 22, account
+`operator` and its own key. Verify the host fingerprint before
+confirming the first connection. Password login, root login and
+SSH agent forwarding are disabled.
+
+A Windows client connected with its own Ed25519 key over the tailnet.
+The client confirmed the hostname and user. The server independently
+matched the SSH acceptance record to the client's key and tailnet
+address. The original workstation login remained usable.
+
+## After a restart
+
+```sh
+findmnt -n -o SOURCE,FSTYPE /
+systemctl is-system-running
+systemctl --failed --no-legend
+r8q-status
+sudo -iu agent tmux has-session -t hub
+```
+
+Expect `/dev/sda36 ext4`, a running system, zero failed units and a
+true `ready` field after time synchronization and the first sensor
+sample. The [report](../tools/phone_status.py) is read-only. Compare
+the previous and current boot IDs privately. Confirm that the
+original SSH host key is still pinned. Disconnect USB, check
+`usb_online` and open **new** management sessions. Reconnect power
+for continuous service. See [CPU, charge and temperature](native-debian.md#power-and-temperature).
+
+## Development session
+
+The dedicated unprivileged account runs a [tmux service](../config/phone/r8q-terminal.service)
+under a three-CPU quota, 2 GiB memory high watermark, 3 GiB memory
+limit and 256 tasks. Attach from an interactive SSH terminal.
+
+```sh
+sudo -iu agent tmux attach-session -t hub
+```
+
+Inside tmux use `Ctrl-b` followed by `d` to detach. A test window ran
+the four wireless provisioning tests inside the Codex sandbox after
+the SSH session closed. A fresh login confirmed the expected cgroup
+and test output. A reboot starts a new empty session. Save work and
+checkpoint jobs before restarting. No agent loop, production scheduler
+or cloud synchronization is enabled by this service.
+
+For the native development trial the account cloned this public
+repository and ran a real edit, test, commit and push over Wi-Fi.
+Code review and verification used a Git bundle over SSH. The phone
+kept its own Git author identity and authenticated directly with
+GitHub CLI. The [resulting commit](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/994c267981eae1ac2f14006f5f61f047fcfaa4c7)
+creates a private wireless identity on a provisioned handset. The
+full suite at that commit ran 200 tests with two builder-only skips
+on the phone. All 200 passed in the project builder.
+
+The original minimal root lacked a C compiler and Make. Install the
+development packages from signed Debian 13 repositories on the
+handset. Review the proposed transaction. The following commands
+belong in the `operator` session.
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends build-essential ripgrep less jq python3-dev python3-pip pkg-config
+```
+
+Use the [ARM64 client payload](native-debian.md#development-tools).
+In the `agent` session, request each login separately and follow
+the official confirmation prompts privately. Review requested
+permissions and use the smallest account scope practical. On this
+headless setup the two local credential files had mode 0600 and
+their directories had mode 0700. Never copy profiles between machines.
+
+```sh
+umask 077
+gh auth login -h github.com -p https -w
+gh auth setup-git --hostname github.com
+codex login --device-auth
+cd ~/work
+git clone https://github.com/profwilll/galaxy-s20-fe-linux-arm64.git
+cd galaxy-s20-fe-linux-arm64
+make test
+```
+
+## Codex sandbox checks
+
+On this kernel a Debian 13 binary build of Bubblewrap
+`0.12.0-1~deb13u1` required Linux 5.10 features. An isolated trace
+showed `openat2` returning `ENOSYS`. Building the same source for
+4.19 still exposed the separate procfs ownership issue. The working
+combination used the [procfs fix](native-build.md#kernel) and the
+bundled sandbox in the pinned ARM64 Codex CLI. The optional system
+Bubblewrap package was absent on the final test installation.
+
+```sh
+codex sandbox -c 'sandbox_mode="read-only"' -- sh -c 'grep -E "^(NoNewPrivs|Seccomp)" /proc/self/status'
+codex sandbox -c 'sandbox_mode="workspace-write"' -- python3 -B -m unittest discover -s tests -p test_phone_wlan_id.py
+```
+
+The first command showed no-new-privileges and seccomp filtering
+active. A write to a disposable file in the checkout was denied
+in read-only mode. The four tests create temporary directories and
+require a writable workspace. An authenticated live model ran the
+same four tests in a single shell action with exit code zero.
+The following test uses the signed-in account and can consume usage.
+Review the checkout first. Use the [official headless login](https://developers.openai.com/codex/auth/)
+and [non-interactive mode](https://developers.openai.com/codex/noninteractive/).
+
+```sh
+codex exec --ephemeral --sandbox workspace-write \
+  'Run python3 -B -m unittest discover -s tests -p test_phone_wlan_id.py and report the result. Do not edit files.'
+git status --short
+```
+
+The native Supabase CLI initialized a disposable local project and
+created an empty migration. Vercel CLI persisted a telemetry preference
+in an isolated home. AI Memory wrote, read and searched synthetic
+content using a temporary loopback server with its watcher disabled.
+The test stopped that server. No application was linked or deployed
+and no database migration was applied. TLS connectivity and these
+local checks alone cannot establish access to a provider account.

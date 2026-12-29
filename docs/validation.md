@@ -1,17 +1,33 @@
 # Validation record
 
-Measurements from 2026-12-22 and 2026-12-23. The [handset](hardware.md), the emulated
-ARM64 machine and the x86-64 build host are three separate test environments.
-The tests have no production credentials. Raw logs and identifiers stay local.
+Measurements from 2026-12-22, 2026-12-23 and 2026-12-29. The
+[handset](hardware.md), the emulated ARM64 machine and the x86-64 build
+host are three separate test environments. The VM tests use disposable
+identities. Live GitHub, Codex and tailnet sessions belong to the
+native handset. Raw logs and identifiers stay local.
 
 | Question | Evidence |
 | --- | --- |
-| What ran on the phone? | [Stock Android](#galaxy-s20-fe-with-stock-android-12) and [two returns from service modes](#physical-mode-rehearsal-and-two-returns-to-android) |
+| What ran on the phone? | [Native Debian](#native-debian-on-the-handset), [stock Android](#galaxy-s20-fe-with-stock-android-12) and [two returns from service modes](#physical-mode-rehearsal-and-two-returns-to-android) |
 | Can the artifacts be rebuilt? | [Reproduction](#reproduction), [board drivers](#board-driver-experiment) and [storage checks](#ufs-regulator-checks-and-virtual-discovery) |
 | What did the virtual server run? | [Server boots](#debian-13-server-under-qemu-virt), [Codex sessions](#one-hour-of-supervised-codex-tasks-under-arm64-emulation), [one verified edit](#verified-edit-and-recovery-after-a-local-commit) and [development packages](#offline-node-bindings-and-python-api) |
 | How long did the supervised service run? | [16-hour and 12-hour trials](#extended-supervised-agent-runs) and [hourly measurements](measurements/README.md) |
 | How did it handle failures? | [Watchdogs](#stalled-agent-and-bounded-restarts), [backup recovery](#restore-test-with-two-independent-installations) and [abrupt VM stop](#recovery-from-an-abrupt-vm-stop) |
-| Did remote administration survive an outage? | [Simulated networks](#network-and-application-recovery-repeats) and [remaining hardware tests](#what-is-still-unproven) |
+| Did remote administration survive an outage? | [Physical Wi-Fi, SSH and Tailscale](physical-boot.md#unattended-server) and [simulated networks](#network-and-application-recovery-repeats) |
+
+## Native Debian on the handset
+
+The [physical boot log](physical-boot.md) covers the change from the
+stock installation described below. The board kernel and a Debian 13.8
+root on internal UFS reached systemd, Wi-Fi, NTP and SSH. Access
+returned after a radio interruption, a terminated supplicant and
+an ordinary reboot. With USB disconnected the phone accepted two new
+SSH connections on battery, one through the local network and one
+through the private tunnel.
+
+The [server checks](server.md) include a real Git commit pushed from
+ARM64 to GitHub and a signed-in Codex run. They also distinguish
+the live model from earlier synthetic provider checks in QEMU.
 
 ## Galaxy S20 FE with stock Android 12
 
@@ -820,9 +836,9 @@ and concurrent work affect these measurements.
 
 ## What is still unproven
 
-The [physical boots](physical-boot.md) established native Debian on UFS,
-USB recovery and SSH with a downstream kernel. The upstream kernel still
-needs physical UFS, boot and reset testing. Long-term charge and thermal
-control, remote provider access and unattended operation remain open. Treat the
+The upstream kernel still needs physical UFS, boot and reset testing.
+The downstream handset tests leave long-term charging, battery depletion,
+charger-only cold startup, extended unattended uptime and a complete
+stock restoration unproven. Treat the
 [stock recovery requirements](recovery.md) as open. The [original release checks](physical.md)
 found conditions that block automatic restore.
