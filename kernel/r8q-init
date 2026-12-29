@@ -1,11 +1,12 @@
 #!/bin/sh
 # Physical SM-G780G/DS. Never use a VM seed, an unauthenticated shell or ADB.
+[ "$$" -eq 1 ] || exit 1
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root
 umask 077
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+/bin/busybox mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev
 /bin/busybox --install -s /bin
-mount -t proc proc /proc
-mount -t sysfs sysfs /sys
-mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev
 mkdir -p /dev/pts /dev/shm
 mount -t devpts -o gid=5,mode=620,ptmxmode=0666 devpts /dev/pts
 mount -t tmpfs -o nosuid,nodev,mode=0755 tmpfs /run
