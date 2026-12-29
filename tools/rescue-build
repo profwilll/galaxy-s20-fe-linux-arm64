@@ -1,0 +1,35 @@
+#!/bin/bash
+# Stage only the public operator key and an opaque deployment ID.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $# == 2 ]] || { echo "Usage: $0 public_ed25519_key private_output_directory" >&2; exit 2; }
+key=$1
+output=$2
+[[ -f $key && ! -L $key && -d $output && ! -L $output ]]
+[[ $(stat -c '%a:%u' "$output") == "700:$(id -u)" ]]
+[[ $(wc -c <"$key") -le 512 && $(wc -l <"$key") -eq 1 ]]
+grep -Eq '^ssh-ed25519 [A-Za-z0-9+/]{68}( [^[:cntrl:]]*)?$' "$key"
+ssh-keygen -l -f "$key" >/dev/null
+gen=$PWD/.local/work/physical/kona/usr/gen_init_cpio
+[[ -x $gen && ! -L $gen ]]
+exec 9>"$output/.rescue-lock"
+flock -n 9
+if [[ ! -e $output/deployment && ! -L $output/deployment ]]; then
+    python3 -c 'import uuid; print(uuid.uuid4().hex)' >"$output/deployment"
+fi
+[[ -f $output/deployment && ! -L $output/deployment && $(wc -c <"$output/deployment") -eq 33 ]]
+grep -Eq '^[a-f0-9]{32}$' "$output/deployment"
+temp=$(mktemp "$output/.early.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+{ head -n1 "$output/deployment"; awk 'NR==1 {print $1, $2}' "$key"; } |
+    docker run -i --rm --pull never --network none --read-only --cap-drop ALL \
+        --security-opt no-new-privileges --user "$(id -u):$(id -g)" --pids-limit 64 \
+        --tmpfs /tmp:rw,nosuid,nodev,exec,size=120m --cpus 1 --memory 320m \
+        -v "$PWD/kernel:/repo/kernel:ro" -v "$PWD/src:/repo/src:ro" -v "$PWD/tools:/repo/tools:ro" \
+        -v "$PWD/.local/sources/target-debs:/debs:ro" -v "$gen:/usr/local/bin/gen_init_cpio:ro" \
+        -w /tmp r8q-lab:trixie /repo/tools/rescue-make >"$temp"
+gzip -t "$temp"
+[[ $(wc -c <"$temp") -lt 8388608 ]]
+mv -T "$temp" "$output/rescue.cpio.gz"
+sha256sum "$output/rescue.cpio.gz"

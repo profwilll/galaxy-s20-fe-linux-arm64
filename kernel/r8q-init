@@ -1,0 +1,67 @@
+#!/bin/sh
+# Physical SM-G780G/DS. Never use a VM seed, an unauthenticated shell or ADB.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root
+umask 077
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts -o gid=5,mode=620,ptmxmode=0666 devpts /dev/pts
+mount -t tmpfs -o nosuid,nodev,mode=0755 tmpfs /run
+exec </dev/null >/dev/kmsg 2>&1
+mark() {
+    echo "<5>r8q-init $1" >/dev/kmsg
+    echo "$1" >/run/stage
+}
+mark PID1
+mount -t pstore -o ro,nosuid,noexec,nodev pstore /sys/fs/pstore
+# Give the UFS host time to scan all LUNs. Only a deployment with an exact
+# UUID, layout and in-filesystem marker may be started automatically.
+for _ in $(seq 1 25); do
+    [ -b /dev/sda36 ] && break
+    sleep 1
+done
+# shellcheck source=kernel/r8q-root
+. /bin/r8q-root
+if r8q_partition; then mark UFS_MATCH; else mark UFS_UNCONFIRMED; fi
+r8q_boot_root
+mark RESCUE
+ip link set lo up
+# Bind the gadget even when key generation or the daemon fails. Presence
+# flags remain available for diagnosis. The SSH host key only lives in RAM.
+(
+    for _ in $(seq 1 60); do
+        if /bin/r8q-gadget && [ -c /dev/ttyGS0 ]; then
+            mark ACM_READY
+            while :; do
+                /bin/r8q-link /dev/ttyGS0 2222
+                sleep 1
+            done
+        fi
+        sleep 1
+    done
+    mark ACM_FAILED
+    # Only a failure before a usable ACM node can cause this fallback.
+    # Disconnecting an established session never triggers a reboot.
+    sleep 30
+    if [ ! -c /dev/ttyGS0 ] && ! grep -q ' /newroot ' /proc/mounts; then
+        /bin/r8q-download
+    fi
+) &
+(
+    if /bin/dropbearkey -t ed25519 -f /run/hostkey >/dev/null; then
+        mark SSH_START
+        while :; do
+            /bin/dropbear -F -E -s -j -k -m -T 3 -I 180 -K 15 -W 262144 \
+                -P /run/dropbear.pid -r /run/hostkey -p 127.0.0.1:2222
+            sleep 3
+        done
+    fi
+    mark SSH_FAILED
+) &
+# Retain only the most recent measurement in RAM.
+while :; do
+    /bin/r8q-health >/run/health.tmp && mv /run/health.tmp /run/health.json
+    sleep 15
+done

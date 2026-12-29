@@ -1,0 +1,32 @@
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+nod /dev/null 0666 0 0 c 1 3
+dir /sys 0555 0 0
+dir /proc 0555 0 0
+dir /newroot 0755 0 0
+dir /bin 0755 0 0
+dir /sbin 0755 0 0
+dir /lib 0755 0 0
+dir /etc 0755 0 0
+dir /var 0755 0 0
+dir /var/log 0755 0 0
+dir /run 0755 0 0
+dir /tmp 01777 0 0
+dir /root 0700 0 0
+dir /root/.ssh 0700 0 0
+slink /var/run /run 0777 0 0
+slink /bin/sh /bin/busybox 0777 0 0
+file /bin/busybox /bin/busybox 0755 0 0
+file /bin/r8q-link /tmp/r8q-link 0755 0 0
+file /bin/r8q-health /tmp/r8q-health 0755 0 0
+file /bin/r8q-download /tmp/r8q-download 0755 0 0
+file /bin/r8q-gadget /repo/kernel/r8q-gadget 0755 0 0
+file /bin/r8q-root /repo/kernel/r8q-root 0644 0 0
+file /bin/dropbear /tmp/rescue/usr/sbin/dropbear 0755 0 0
+file /bin/dropbearkey /tmp/rescue/usr/bin/dropbearkey 0755 0 0
+file /etc/passwd /tmp/passwd 0644 0 0
+file /etc/group /tmp/group 0644 0 0
+file /etc/shells /tmp/shells 0644 0 0
+file /etc/r8q-id /tmp/deployment 0600 0 0
+file /root/.ssh/authorized_keys /tmp/authorized 0600 0 0
+file /init /repo/kernel/r8q-init 0755 0 0

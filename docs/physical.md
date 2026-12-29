@@ -99,7 +99,8 @@ verified the embedded signatures and payload hashes of BOOT, RECOVERY
 and DTBO. Both copies of VBMETA matched. The calculated SHA-256 vbmeta
 digest agreed with Android before and after unlocking. The signed
 metadata in the two regional images, PRISM and OPTICS, verified but the
-data hash trees failed verification on their sparse files. Leave them
+data hash trees failed verification on both sparse files and again after
+independent expansion with Android simg2img. Leave them
 intact. An embedded key alone cannot prove vendor provenance. No change
 to verification policy or bootloader components was made.
 
@@ -124,3 +125,10 @@ a PSK that grants network access. Keep the entire file private, including
 after the handset is provisioned. Only transfer it to the identified
 device over an authenticated connection. Generating the profile does
 not exercise the radio, association, DHCP or reconnection.
+
+
+## Native work
+
+The [private build](native-build.md) targets this firmware and board
+revision. The [serial console](native-usb.md) is the first test channel,
+independent of networking and the target root filesystem.

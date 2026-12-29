@@ -1,0 +1,42 @@
+#!/bin/bash
+# stdout contains only the compressed archive.
+set -euo pipefail
+umask 077
+[[ $PWD == /tmp ]]
+read -r deployment
+read -r public
+[[ $deployment =~ ^[0-9a-f]{32}$ && $public =~ ^ssh-ed25519\ [a-zA-Z0-9/+]{68}$ ]]
+printf '%s\n' "$deployment" >deployment
+printf '%s\n' "$public" >authorized
+(cd /debs && sha256sum -c --quiet /repo/kernel/rescue-debs.sha256)
+while read -r _ name; do
+    dpkg-deb -x "/debs/$name" /tmp/rescue
+done </repo/kernel/rescue-debs.sha256
+echo '7d93682be37cf6ed46699f6fff546b80bf133cf8ec342c2d04bc23387f78bc34  /bin/busybox' | sha256sum --quiet -c
+target() {
+    aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -static -s \
+        -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack \
+        -o "/tmp/$1" "/repo/src/$2.c"
+}
+target r8q-link usb-link
+target r8q-download return-download
+target r8q-health health
+echo 'root:x:0:0:root:/root:/bin/sh' >passwd
+printf 'root:x:0:\ntty:x:5:\n' >group
+echo /bin/sh >shells
+cp /repo/kernel/rescue.list cpio.list
+lib=/tmp/rescue/usr/lib/aarch64-linux-gnu
+for so in ld-linux-aarch64.so.1 libc.so.6 libcrypt.so.1 libtomcrypt.so.1 libtommath.so.1 libgmp.so.10 libz.so.1; do
+    from=$(realpath -e "$lib/$so")
+    [[ $from == "$lib/"* ]]
+    printf 'file /lib/%s %s 0755 0 0\n' "$so" "$from" >>cpio.list
+done
+for file in /repo/kernel/r8q-{init,gadget,root}; do
+    qemu-aarch64 /bin/busybox sh -n "$file"
+done
+# Check the selected runtime dependencies in isolation, without starting SSH.
+qemu-aarch64 "$lib/ld-linux-aarch64.so.1" --library-path "$lib" /tmp/rescue/usr/sbin/dropbear -V >&2
+qemu-aarch64 "$lib/ld-linux-aarch64.so.1" --library-path "$lib" \
+    /tmp/rescue/usr/bin/dropbearkey -t ed25519 -f /tmp/throwaway >/dev/null 2>&1
+test -s /tmp/throwaway
+gen_init_cpio -t 1797724800 cpio.list | gzip -n -9

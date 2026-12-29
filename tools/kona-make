@@ -1,0 +1,34 @@
+#!/bin/bash
+# Invoked by tools/kona-build inside the offline builder.
+set -euo pipefail
+export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
+export LLVM=1 LLVM_IAS=1 KBUILD_BUILD_USER=r8q KBUILD_BUILD_HOST=builder KBUILD_BUILD_VERSION=1
+export KBUILD_BUILD_TIMESTAMP='2026-12-20 00:00:00 +0000'
+out=/out/kona
+[[ $PWD == /src && -d $out ]]
+clang --version | grep -F 'clang version 18.0.2'
+(
+    cd "$out"
+    cfg=/src/arch/arm64/configs/vendor
+    /src/scripts/kconfig/merge_config.sh -m "$cfg/kona-perf_defconfig" \
+        "$cfg/samsung/kona-sec-common.config" "$cfg/samsung/r8q.config" /kernel/kona-debian.config
+)
+kernel_make() { nice -n 15 make -j2 O="$out" HOSTCC=gcc HOSTCXX=g++ "$@"; }
+kernel_make olddefconfig
+for feature in DEVTMPFS CGROUPS CGROUP_PIDS INOTIFY_USER SIGNALFD TIMERFD EPOLL UNIX \
+        SYSFS PROC_FS FHANDLE NET_NS FAIR_GROUP_SCHED CFS_BANDWIDTH TUN EXT4_FS \
+        SCSI_UFS_QCOM BLK_DEV_INITRD RD_GZIP USB_CONFIGFS_ACM USB_DWC3_MSM \
+        PSTORE PSTORE_CONSOLE PSTORE_RAM CNSS2 CNSS_QCA6390 QCA_CLD_WLAN \
+        THERMAL THERMAL_TSENS SEC_EXT_THERMAL_MONITOR BATTERY_SAMSUNG_V2 BATTERY_SWELLING \
+        MFD_MAX77705 CCIC_MAX77705 CHARGER_MAX77705 FUELGAUGE_MAX77705; do
+    grep -Fxq "CONFIG_$feature=y" "$out/.config" || { echo "Missing $feature" >&2; exit 1; }
+done
+if grep -Eq '^CONFIG_(FW_LOADER_USER_HELPER(_FALLBACK)?|SENSORS_A96T3X6_FORCE_FW_UPDATE)=[ym]' "$out/.config"; then
+    echo 'Unexpected firmware helper or forced update' >&2
+    exit 1
+fi
+kernel_make Image.gz dtbs
+cd "$out"
+gzip -cd arch/arm64/boot/Image.gz | cmp arch/arm64/boot/Image -
+sha256sum .config arch/arm64/boot/Image{,.gz} >kona.sha256
+cat include/config/kernel.release kona.sha256

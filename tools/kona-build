@@ -1,0 +1,36 @@
+#!/bin/bash
+# Build only. No USB device, signing keys, firmware, operator data or rootfs.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+rev=9ac73d6d2540da4708564b26e6e8a800136523e4
+source_dir=$PWD/.local/sources/kona-$rev
+out=$PWD/.local/work/physical/kona
+ndk=${ANDROID_NDK_ROOT:-$HOME/Android/Sdk/ndk/27.1.12297006}
+llvm=$ndk/toolchains/llvm/prebuilt/linux-x86_64
+[[ -x $llvm/bin/clang && ! -L $source_dir && ! -L $out ]]
+[[ $(git -C "$source_dir" rev-parse HEAD) == "$rev" ]]
+[[ -z $(git -C "$source_dir" status --porcelain --ignored) ]]
+(cd "$source_dir" && sha256sum --quiet -c "$OLDPWD/kernel/lineage.sha256")
+mkdir -p "$out"
+exec 9>"$out/.build-lock"
+flock -n 9
+staging=$(mktemp -d .local/kona.XXXXXXXX)
+trap 'rm -rf -- "$staging"' EXIT
+fanotify=fs/notify/fanotify/fanotify.c
+patch --silent --batch --forward --fuzz=0 -o "$staging/fanotify.c" \
+    "$source_dir/$fanotify" <kernel/kona-fanotify.patch
+driver=drivers/mfd/max77705.c
+patch --silent --batch --forward --fuzz=0 -o "$staging/max77705.c" \
+    "$source_dir/$driver" <kernel/kona-max77705.patch
+if grep -Fq 'max77705_usbc_fw_setting(max77705, 0);' "$staging/max77705.c"; then
+    echo 'USB-C firmware update in probe' >&2
+    exit 1
+fi
+docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,nosuid,nodev,exec,size=384m \
+    --cpus 2 --memory 2400m --pids-limit 256 \
+    -v "$source_dir:/src:ro" -v "$PWD/$staging/max77705.c:/src/$driver:ro" \
+    -v "$PWD/$staging/fanotify.c:/src/$fanotify:ro" -v "$llvm:/llvm:ro" -v "$out:/out/kona:rw" -v "$PWD/kernel:/kernel:ro" \
+    -v "$PWD/tools:/tools:ro" -e HOME=/tmp -e PATH=/llvm/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    -w /src r8q-lab:trixie /tools/kona-make

@@ -1,0 +1,47 @@
+#!/bin/sh
+# This is sourced by PID 1. Leave Android userdata completely alone unless
+# the physical layout, ext4 superblock and the intended deployment all match.
+r8q_partition() {
+    p=/sys/class/block/sda36
+    [ -b /dev/sda36 ] && [ -f "$p/uevent" ] &&
+        [ "$(cat "$p/partition")" = 36 ] &&
+        [ "$(cat "$p/size")" = 474740696 ] &&
+        [ "$(cat "$p/start")" = 24930304 ] &&
+        [ "$(cat /sys/block/sda/queue/logical_block_size)" = 4096 ] &&
+        grep -Fxq 'PARTNAME=userdata' "$p/uevent" &&
+        grep -Fxq 'PARTNAME=boot' /sys/class/block/sda23/uevent &&
+        grep -Fxq 'PARTNAME=recovery' /sys/class/block/sda24/uevent &&
+        readlink -f "$p" | grep -Fq '/1d84000.ufshc/'
+}
+r8q_boot_root() {
+    # The deployment identifier is random per handset and is not a credential.
+    [ -f /etc/r8q-id ] && grep -Eq '^[a-f0-9]{32}$' /etc/r8q-id || return 1
+    grep -Eq '(^| )androidboot.bootloader=G780GXXS3CVJ1( |$)' /proc/cmdline || return 1
+    grep -Eq '(^| )androidboot.dtbo_idx=3( |$)' /proc/cmdline || return 1
+    r8q_partition || return 1
+    # Read only the ext4 UUID. Never auto-mount a stock or foreign partition.
+    actual=$(dd if=/dev/sda36 bs=4096 count=1 2>/dev/null |
+        od -An -tx1 -j 1128 -N 16 | tr -d ' \n') || return 1
+    [ "$actual" = "$(cat /etc/r8q-id)" ] || return 1
+    mount -t ext4 -o ro,noload /dev/sda36 /newroot || return 1
+    if [ ! -f /newroot/etc/r8q-id ] || [ -L /newroot/etc/r8q-id ] ||
+       ! cmp -s /etc/r8q-id /newroot/etc/r8q-id ||
+       [ ! -s /newroot/etc/r8q-operator.pub ] ||
+       [ ! -x /newroot/usr/lib/systemd/systemd ] || [ ! -L /newroot/sbin/init ]; then
+        umount /newroot
+        return 1
+    fi
+    umount /newroot || return 1
+    mount -t ext4 -o rw,noatime,errors=remount-ro /dev/sda36 /newroot || return 1
+    mark SWITCH_ROOT
+    moved=
+    for dir in run sys proc dev; do
+        if ! mount -o move "/$dir" "/newroot/$dir"; then
+            for undo in $moved; do mount -o move "/newroot/$undo" "/$undo"; done
+            umount /newroot
+            return 1
+        fi
+        moved="$dir $moved"
+    done
+    exec switch_root -c /dev/console /newroot /sbin/init
+}

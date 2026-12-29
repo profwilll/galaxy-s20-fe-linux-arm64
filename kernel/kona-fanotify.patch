@@ -1,0 +1,4 @@
+--- a/fs/notify/fanotify/fanotify.c
++++ b/fs/notify/fanotify/fanotify.c
+@@ -148,0 +149 @@
++	struct mem_cgroup *old_memcg;

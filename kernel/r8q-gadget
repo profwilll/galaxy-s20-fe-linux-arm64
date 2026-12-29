@@ -1,0 +1,25 @@
+#!/bin/sh
+# Only the physical downstream DWC3 controller. No USB networking or storage.
+set -eu
+udc=a600000.dwc3
+g=/sys/kernel/config/usb_gadget/r8q
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+[ "$(uname -m)" = aarch64 ]
+case $(uname -r) in *-r8q-debian*) ;; *) exit 1 ;; esac
+[ -d "/sys/class/udc/$udc" ]
+[ -d /sys/kernel/config/usb_gadget ] || mount -t configfs configfs /sys/kernel/config
+if [ -e "$g/UDC" ] && [ "$(cat "$g/UDC")" = "$udc" ]; then
+    exit 0
+fi
+mkdir -p "$g"
+cd "$g"
+echo 0x1d6b >idVendor
+echo 0x0104 >idProduct
+echo 0x02 >bDeviceClass
+mkdir -p strings/0x409 configs/c.1 functions/acm.usb0
+echo r8q >strings/0x409/manufacturer
+echo 'r8q bringup' >strings/0x409/product
+echo 100 >configs/c.1/MaxPower
+[ -L configs/c.1/acm.usb0 ] || ln -s functions/acm.usb0 configs/c.1/
+echo "$udc" >UDC
+[ "$(cat UDC)" = "$udc" ]

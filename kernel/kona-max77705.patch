@@ -1,0 +1,15 @@
+--- a/drivers/mfd/max77705.c
++++ b/drivers/mfd/max77705.c
+@@ -1140,3 +1140,11 @@
+ #ifdef CONFIG_CCIC_MAX77705
+-	max77705_usbc_fw_setting(max77705, 0);
++	/* r8q bring-up keeps the installed USB-C firmware during probe. */
++	max77705_read_reg(max77705->muic, REG_UIC_FW_REV,
++			  &max77705->FW_Revision);
++	if (!max77705_read_reg(max77705->muic, REG_UIC_FW_MINOR,
++			       &max77705->FW_Minor_Revision)) {
++		max77705->FW_Product_ID =
++			max77705->FW_Minor_Revision >> FW_PRODUCT_ID_REG;
++		max77705->FW_Minor_Revision &= MINOR_VERSION_MASK;
++	}
+ #endif
