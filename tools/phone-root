@@ -66,6 +66,7 @@ for item in ssh/sshd_config.d/00-r8q.conf systemd/network/30-r8q-wifi.network \
 done
 add_file "$sudo_deb" /opt/r8q/sudo.deb 600
 add_file r8q-health /usr/local/bin/r8q-health 755
+add_file /repo/tools/phone_status.py /usr/local/bin/r8q-status 755
 add_file r8q-link /usr/local/libexec/r8q-link 755
 add_file /repo/kernel/r8q-gadget /usr/local/libexec/r8q-gadget 755
 add_file "$out/qrtr/qrtr-ns" /usr/local/libexec/qrtr-ns 755

@@ -114,9 +114,21 @@ observation.
 systemctl is-active r8q-power r8q-health.timer
 cat /sys/devices/system/cpu/cpufreq/policy*/scaling_governor
 cat /sys/class/power_supply/battery/{batt_full_capacity,capacity,status,health}
+r8q-status
 r8q-health
 journalctl -b -u r8q-health.service -o cat --no-pager | grep '^{' | tail -5
 ```
+
+Run [r8q-status](../tools/phone_status.py) as `operator` for a
+read-only report. It checks the root, active units, radio, time,
+tailnet status and the health timer. It returns 1 if a check is
+incomplete. Give DHCP, NTP and the first health sample time after
+a restart. It includes only fixed check names, flags, selected metrics
+and an allowlisted charge state. Tailscale peers, addresses, SSIDs,
+machine identities and log lines stay local. The history covers the
+most recent 6,000 journal lines for the health service in this boot,
+subject to log rotation. A gap over 150 seconds makes a sample stale.
+Use a new SSH session from another machine to test actual reachability.
 
 The health samples use millidegrees Celsius for CPU/SoC zones,
 tenths of a degree Celsius for battery temperature, and microvolts

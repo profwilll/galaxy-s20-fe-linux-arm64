@@ -10,6 +10,8 @@ for path in /usr/lib/systemd/systemd /usr/sbin/sshd /usr/bin/git /usr/bin/gh /us
         /usr/local/libexec/qrtr-ns /usr/local/bin/qrtr-lookup; do
     reader "stat $path" | grep -E 'Type: regular +Mode: +0755' >/dev/null
 done
+reader 'stat /usr/local/bin/r8q-status' | grep -E 'Type: regular +Mode: +0755' >/dev/null
+reader 'cat /usr/local/bin/r8q-status' | cmp - /repo/tools/phone_status.py
 reader 'cat /usr/local/libexec/r8q-wlfw' | cmp - /repo/src/wlfw.py
 reader 'cat /opt/r8q/qrtr/LICENSE' | cmp - /work/physical/qrtr/LICENSE
 for name in r8q-{users,admin,power,qrtr,wlfw,radio,terminal,usb} tailscaled ssh systemd-networkd; do
