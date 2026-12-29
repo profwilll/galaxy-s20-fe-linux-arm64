@@ -76,10 +76,10 @@ add_file "$ts/tailscale" /usr/bin/tailscale 755
 add_file "$ts/tailscaled" /usr/sbin/tailscaled 755
 add_file tailscaled.defaults /etc/default/tailscaled 644
 add_file "$ts/systemd/tailscaled.service" /etc/systemd/system/tailscaled.service 644
-for tool in r8q-{users,admin,radio,trial}; do
+for tool in r8q-{users,admin,power,radio,trial}; do
     add_file "/repo/config/phone/$tool" "/usr/local/libexec/$tool" 755
 done
-for unit in r8q-{users,admin,qrtr,wlfw,radio,terminal,usb}.service tailscaled.service; do
+for unit in r8q-{users,admin,power,qrtr,wlfw,radio,terminal,usb}.service tailscaled.service; do
     if [[ $unit != tailscaled.service ]]; then
         add_file "/repo/config/phone/$unit" "/etc/systemd/system/$unit" 644
     fi

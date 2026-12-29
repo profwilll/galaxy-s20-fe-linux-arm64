@@ -1,0 +1,21 @@
+[Unit]
+Description=Set demand-based CPU scaling and the Samsung charge ceiling
+ConditionKernelCommandLine=r8q.target=G780GXXS3CVJ1
+ConditionPathExists=/etc/r8q-id
+After=local-fs.target systemd-udevd.service
+Before=r8q-terminal.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/r8q-power
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,36 @@
+#!/bin/sh
+# Board-specific, volatile controls. Leave PMIC limits and thermal trips alone.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+[ "$(id -u)" = 0 ]
+[ "$(uname -m)" = aarch64 ]
+case "$(uname -r)" in *-r8q-debian*) ;; *) exit 1 ;; esac
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+[ -s /etc/r8q-id ]
+[ "$(findmnt -n -o SOURCE /)" = /dev/sda36 ]
+
+base=/sys/devices/system/cpu/cpufreq
+cell=/sys/class/power_supply/battery
+for cluster in 0 4 7; do
+    policy="$base/policy$cluster"
+    [ "$(cat "$policy/scaling_driver")" = qcom-cpufreq-hw ]
+    grep -qw schedutil "$policy/scaling_available_governors"
+    [ -w "$policy/scaling_governor" ]
+done
+for cluster in 0 4 7; do
+    governor="$base/policy$cluster/scaling_governor"
+    printf 'schedutil\n' >"$governor"
+    [ "$(cat "$governor")" = schedutil ]
+done
+
+# Samsung handles charge inhibit and recharging in sec_battery.c.
+# Never raise a tighter limit set independently by an operator.
+limit=$(cat "$cell/batt_full_capacity")
+case "$limit" in
+    0|8[1-9]|9[0-9]|100)
+        printf '80\n' >"$cell/batt_full_capacity"
+        [ "$(cat "$cell/batt_full_capacity")" = 80 ] ;;
+    [1-9]|[1-7][0-9]|80) ;;
+    *) exit 1 ;;
+esac

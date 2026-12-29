@@ -66,8 +66,9 @@ session for the phone's own files. The installation contract is as follows.
   the deployment and carry no secret or proof of authenticity.
 
 The [users service](../config/phone/r8q-users) prepares the SSH login,
-verifies the effective SSH configuration and leaves the server identity
-local to the handset. The dedicated `operator` key is an **administrator
+sets both home directories to 0700, verifies the effective SSH
+configuration and leaves the server identity local to the handset.
+The dedicated `operator` key is an **administrator
 credential**. [Its sudo policy](../config/phone/r8q-admin) grants full
 administration without a password. Keep it private. The `agent` account
 is separate and has no sudo policy. The [terminal unit](../config/phone/r8q-terminal.service)
@@ -88,6 +89,40 @@ workstation's state. Enroll each authorized SSH client's own public key
 or use an approved, separately tested tailnet SSH policy. Enrollment,
 LAN access, access over the tunnel and access without USB are distinct
 checks.
+
+## Power and temperature
+
+The board kernel initially selected `performance` for all three
+`qcom-cpufreq-hw` policies. Their observed frequencies were 1,804,800,
+2,419,200 and 2,841,600 kHz. The [power unit](../config/phone/r8q-power.service)
+checks the board, root device and all three policies before selecting
+[`schedutil`](https://docs.kernel.org/admin-guide/pm/cpufreq.html#schedutil).
+An idle reading then showed 300,000, 710,400 and 844,800 kHz. Measuring
+energy use requires a separate test.
+
+For a plugged-in server the [boot script](../config/phone/r8q-power)
+requests an 80% ceiling via Samsung's [battery driver](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/battery_v2/sec_battery.c#L5639-L5681).
+It preserves tighter caps. The driver handles the two-point hysteresis.
+On a full battery the status changed to `Not charging` with USB power
+still present. The cap will not drain a full battery to 80% on command.
+No current limit, voltage limit, thermal trip or charger firmware was
+modified. Check the charge status on the actual power source. Continuous
+use, charge cycling and recovery from an empty battery need separate
+observation.
+
+```sh
+systemctl is-active r8q-power r8q-health.timer
+cat /sys/devices/system/cpu/cpufreq/policy*/scaling_governor
+cat /sys/class/power_supply/battery/{batt_full_capacity,capacity,status,health}
+r8q-health
+journalctl -b -u r8q-health.service -o cat --no-pager | grep '^{' | tail -5
+```
+
+The health samples use millidegrees Celsius for CPU/SoC zones,
+tenths of a degree Celsius for battery temperature, and microvolts
+for battery voltage. The timer samples about once a minute. Heat
+between samples can go unobserved. Journals are private and bounded
+by [the journald configuration](../config/etc/systemd/journald.conf.d/60-r8q.conf).
 
 ## Development tools
 

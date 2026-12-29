@@ -22,6 +22,11 @@ fi
 [ "$(id -u agent)" -ge 1000 ]
 [ "$(id -gn agent)" = agent ]
 [ "$(id -u agent)" != "$(id -u operator)" ]
+for user in operator agent; do
+    [ ! -L "/home/$user" ]
+    [ "$(stat -c %u "/home/$user")" = "$(id -u "$user")" ]
+    chmod 0700 "/home/$user"
+done
 install -d -m 0700 -o operator -g r8q-shell /home/operator/.ssh
 auth=/home/operator/.ssh/authorized_keys
 if [ ! -e "$auth" ]; then
