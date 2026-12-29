@@ -1,0 +1,12 @@
+[Unit]
+Description=Expose SSH through the physical ACM gadget
+Wants=ssh.service
+After=ssh.service sys-kernel-config.mount
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=/usr/local/libexec/r8q-gadget
+ExecStart=/usr/local/libexec/r8q-link /dev/ttyGS0 22
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes

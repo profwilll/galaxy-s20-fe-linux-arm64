@@ -1,0 +1,30 @@
+#!/bin/sh
+# qcacld's built-in driver creates a character device before it loads WLAN.
+set -eu
+[ -f /etc/r8q-id ]
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+case "$(uname -r)" in *-r8q-debian*) ;; *) exit 1 ;; esac
+profile=/etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+[ -f "$profile" ]
+[ ! -L "$profile" ]
+[ "$(stat -c '%u:%a' "$profile")" = 0:600 ]
+if [ ! -d /sys/class/net/wlan0 ]; then
+    [ -c /dev/wlan ]
+    [ -r /sys/class/wlan/wlan/dev ]
+    actual=$(stat -c '%t:%T' /dev/wlan)
+    expected=$(awk -F: '{printf "%x:%x", $1, $2}' /sys/class/wlan/wlan/dev)
+    [ -n "$actual" ]
+    [ "$actual" = "$expected" ]
+    [ -s /lib/firmware/qca6390/amss20.bin ]
+    [ -s /lib/firmware/qca6390/bdwlan.elf ]
+    [ -s /lib/firmware/qca6390/m3.bin ]
+    [ -s /lib/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini ]
+    printf 'ON\n' >/dev/wlan
+fi
+for _ in $(seq 1 45); do
+    [ -d /sys/class/net/wlan0 ] && break
+    sleep 1
+done
+[ -d /sys/class/net/wlan0 ]
+/usr/sbin/rfkill unblock wifi
+exec /usr/sbin/wpa_supplicant -q -D nl80211 -i wlan0 -c "$profile"

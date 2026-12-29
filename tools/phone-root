@@ -1,0 +1,92 @@
+#!/bin/bash
+# Inside tools/builder. Work on a sparse regular file, never a mounted filesystem.
+set -euo pipefail
+umask 077
+out=/work/physical
+base=/work/debian-arm64.ext4
+[[ -f $base && ! -L $base && -f $out/deployment && ! -L $out/deployment ]]
+[[ $(stat -c %s "$base") == 5368709120 && $(wc -c <"$out/deployment") == 33 ]]
+grep -Eq '^[a-f0-9]{32}$' "$out/deployment"
+uuid=$(python3 -c 'import uuid; print(uuid.UUID(open("/work/physical/deployment").read().strip()))')
+dir=$(mktemp -d "$out"/debian.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+cd "$dir"
+e2fsck -fn "$base"
+debugfs -R 'cat /r8q/base.packages' "$base" 2>/dev/null | cmp - /work/debian-arm64.packages
+grep -q '^libc6:arm64' /work/debian-arm64.packages
+grep -Eq '^systemd[[:space:]]257\.' /work/debian-arm64.packages
+cp --sparse=always "$base" root.ext4
+chmod 600 root.ext4
+tune2fs -O ^orphan_file -L R8QDEBIAN13 -U "$uuid" root.ext4 >/dev/null
+(cd /sources && grep '  tailscale_' /repo/lab/SHA256SUMS | sha256sum --quiet -c -)
+tar xzf /sources/tailscale_1.104.5_arm64.tgz
+ts=tailscale_1.104.5_arm64
+sudo_deb=/sources/target-debs/sudo_1.9.16p2-3+deb13u9_arm64.deb
+echo "20989c7cfd4d4b636fdb6b6603508cbab0e52564ec63bec109f368a5fd0f7a60  $sudo_deb" | sha256sum -c --quiet
+for pair in health:r8q-health usb-link:r8q-link; do
+    aarch64-linux-gnu-gcc -std=c11 -O2 -Wall -Wextra -Werror -static -s \
+        -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack \
+        -o "${pair#*:}" "/repo/src/${pair%:*}.c"
+done
+printf 'UUID=%s / ext4 defaults,noatime,errors=remount-ro 0 1\n' "$uuid" >fstab
+echo r8q-debian >hostname
+printf '127.0.0.1 localhost\n127.0.1.1 r8q-debian\n::1 localhost ip6-localhost\n' >hosts
+printf 'PORT="41641"\nFLAGS="--no-logs-no-support"\n' >tailscaled.defaults
+cat >changes <<'CHANGES'
+rm /r8q/seed
+rm /r8q/busybox
+rm /r8q/bootstrap
+rm /r8q/base.packages
+rmdir /r8q
+rm /etc/hostname
+rm /etc/hosts
+rm /etc/fstab
+rm /etc/resolv.conf
+symlink /etc/resolv.conf /run/systemd/resolve/stub-resolv.conf
+mkdir /usr/lib/firmware
+mkdir /opt/r8q
+mkdir /etc/systemd/journald.conf.d
+mkdir /etc/systemd/pstore.conf.d
+rm /etc/systemd/system/multi-user.target.wants/wpa_supplicant.service
+rm /etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service
+symlink /etc/systemd/system/default.target /usr/lib/systemd/system/multi-user.target
+symlink /etc/systemd/system/multi-user.target.wants/systemd-networkd.service /usr/lib/systemd/system/systemd-networkd.service
+symlink /etc/systemd/system/timers.target.wants/r8q-health.timer /etc/systemd/system/r8q-health.timer
+CHANGES
+add_file() {
+    [[ -s $1 && -f $1 && ! -L $1 ]]
+    printf 'write %s %s\nset_inode_field %s mode 0100%s\n' "$1" "$2" "$2" "$3" >>changes
+}
+for name in fstab hostname hosts; do add_file "$name" "/etc/$name" 644; done
+for item in ssh/sshd_config.d/00-r8q.conf systemd/network/30-r8q-wifi.network \
+        systemd/{journald,pstore}.conf.d/60-r8q.conf systemd/system/r8q-health.{service,timer}; do
+    add_file "/repo/config/etc/$item" "/etc/$item" 644
+done
+add_file "$sudo_deb" /opt/r8q/sudo.deb 600
+add_file r8q-health /usr/local/bin/r8q-health 755
+add_file r8q-link /usr/local/libexec/r8q-link 755
+add_file /repo/kernel/r8q-gadget /usr/local/libexec/r8q-gadget 755
+add_file "$ts/tailscale" /usr/bin/tailscale 755
+add_file "$ts/tailscaled" /usr/sbin/tailscaled 755
+add_file tailscaled.defaults /etc/default/tailscaled 644
+add_file "$ts/systemd/tailscaled.service" /etc/systemd/system/tailscaled.service 644
+for tool in r8q-{users,admin,radio}; do
+    add_file "/repo/config/phone/$tool" "/usr/local/libexec/$tool" 755
+done
+for unit in r8q-{users,admin,radio,terminal,usb}.service tailscaled.service; do
+    if [[ $unit != tailscaled.service ]]; then
+        add_file "/repo/config/phone/$unit" "/etc/systemd/system/$unit" 644
+    fi
+    printf 'symlink /etc/systemd/system/multi-user.target.wants/%s /etc/systemd/system/%s\n' \
+        "$unit" "$unit" >>changes
+done
+# Install the separate deployment marker only on the phone after readback.
+LC_ALL=C debugfs -w -f changes root.ext4 >edits 2>diagnostics
+if grep -vE '^debugfs [0-9]+\.' diagnostics >&2; then exit 1; fi
+e2fsck -fn root.ext4
+/repo/tests/phone-root.sh root.ext4
+[[ $(tune2fs -l root.ext4 | awk '/^Filesystem UUID:/{print $3}') == "$uuid" ]]
+gzip -n -1 <root.ext4 >root.ext4.gz
+gzip -cd root.ext4.gz | cmp root.ext4 -
+sha256sum root.ext4 root.ext4.gz >root.sha256
+mv -t "$out" root.ext4 root.ext4.gz root.sha256

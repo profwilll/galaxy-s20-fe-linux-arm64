@@ -29,6 +29,14 @@ provider. A separate 12-hour run completed 164. See the [hourly
 measurements](docs/measurements/README.md) and [limitations](docs/validation.md#what-is-still-unproven).
 No binary images, user credentials or Samsung firmware are distributed here.
 
+## Physical development path
+
+The [firmware and UFS observations](docs/physical.md) determine the
+[CVJ1 kernel and RAM rescue build](docs/native-build.md). Use the
+[ACM console](docs/native-usb.md) for diagnosis. The [native Debian
+profile](docs/native-debian.md) stages services and ARM64 clients on
+a separate copy of the base. None of these build steps writes a handset.
+
 ## Reproduce the lab
 
 Use an ordinary Linux account with a working Docker Engine, Python 3.11+,

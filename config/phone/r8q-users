@@ -1,0 +1,41 @@
+#!/bin/sh
+# Run once on the physically identified Debian target. No identity import.
+set -eu
+umask 077
+[ "$(dpkg --print-architecture)" = arm64 ]
+[ -f /etc/r8q-id ]
+[ ! -d /r8q ]
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+pub=/etc/r8q-operator.pub
+[ "$(wc -l <"$pub")" -eq 1 ]
+grep -Eq '^ssh-ed25519 [A-Za-z0-9+/]{68}( [^[:cntrl:]]*)?$' "$pub"
+ssh-keygen -lf "$pub" >/dev/null
+getent group r8q-shell >/dev/null || groupadd r8q-shell
+if ! id operator >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -g r8q-shell -G systemd-journal operator
+fi
+if ! id agent >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -U agent
+fi
+[ "$(id -u operator)" -ge 1000 ]
+[ "$(id -gn operator)" = r8q-shell ]
+[ "$(id -u agent)" -ge 1000 ]
+[ "$(id -gn agent)" = agent ]
+[ "$(id -u agent)" != "$(id -u operator)" ]
+install -d -m 0700 -o operator -g r8q-shell /home/operator/.ssh
+auth=/home/operator/.ssh/authorized_keys
+if [ ! -e "$auth" ]; then
+    install -m 0600 -o operator -g r8q-shell "$pub" "$auth"
+fi
+install -d -m 0700 -o agent -g agent /home/agent/work
+install -d -m 2755 -g systemd-journal /var/log/journal
+if [ ! -s /etc/ssh/ssh_host_ed25519_key ]; then
+    ssh-keygen -q -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N '' -C r8q
+fi
+install -d -m 0755 /run/sshd
+/usr/sbin/sshd -t
+for rule in 'permitrootlogin no' 'allowusers operator' 'authenticationmethods publickey' \
+        'passwordauthentication no' 'kbdinteractiveauthentication no'; do
+    /usr/sbin/sshd -T | grep -Fxq "$rule"
+done
+touch /etc/r8q-users-ready

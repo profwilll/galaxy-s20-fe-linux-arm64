@@ -1,0 +1,112 @@
+# Debian 13 ARM64 on the phone
+
+The target runs Debian directly as PID 1 after the early ramdisk hands
+off to systemd. A working [physical rescue console](native-usb.md) and
+a matching UFS layout are prerequisites for testing on this phone.
+These build commands only change project-local staging files.
+
+## Assemble the base
+
+Start with a trusted, clean [Debian base](lab.md#build-and-test-sequence)
+from this checkout. On a fresh system, `make kernel` and `make rootfs`
+supply the original ARM64 second stage. Reuse those files when present.
+The physical path consumes the Debian filesystem and package manifest
+and removes the four files under `/r8q`. No VM seed or VM service is
+installed. Complete the [kernel and rescue build](native-build.md)
+before copying the deployment ID.
+
+```sh
+umask 077
+tools/fetch server
+install -m 600 .local/phone-output/deployment .local/work/physical/deployment
+tools/builder tools/phone-root
+(cd .local/work/physical && sha256sum -c root.sha256)
+```
+
+The [builder](../tools/phone-root) copies the 5 GiB sparse base to a
+private regular file. It sets a fresh filesystem UUID, removes the
+newer orphan-file feature and keeps the original package ownership.
+It checks ext4 before and after editing, compares the package manifest,
+checks the service links and executables, and decompresses the staged
+transfer to compare every byte. The [negative checks](../tests/phone-root.sh)
+require no machine identity, deployment marker, operator key, Wi-Fi
+profile, Tailscale state or existing SSH host key.
+
+On 2026-12-29 the host produced a roughly 341 MiB gzip stream and a
+separate 493 MiB development archive. Both amounts describe host files.
+A compressed size is never a partition size.
+
+## Boot and access contract
+
+Only after identifying the handset, booting rescue and independently
+checking the controller, names, sectors, backing device and mount state
+can an operator consider a filesystem replacement. Keep all other UFS
+volumes intact. A zero count in the Samsung PIT cannot establish the
+size of USERDATA. Preserve the existing recovery image and a separate
+stock recovery route. The Linux filesystem will replace encrypted
+Android user data. No build or test target performs this step.
+
+The initial deployment must check the entire written image against the
+private manifest **before mounting it**. Use a private authenticated
+session for the phone's own files. The installation contract is as follows.
+
+* Place only the dedicated operator public key at `/etc/r8q-operator.pub`.
+  Use the same public key as the RAM rescue. Owner root, mode 0600.
+* Provide this phone's firmware privately under `/usr/lib/firmware`.
+  The QCA6390 path uses `qca6390/amss20.bin`, `m3.bin`, the board data
+  files and the regulatory file from the exact vendor firmware. Keep the
+  matching `wlan/qca_cld/WCNSS_qcom_cfg.ini`. Never substitute another
+  phone's calibration data or redistribute the blobs.
+* Place the [private network profile](physical.md#prepare-the-private-wireless-profile)
+  at `/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`, owned by root
+  with mode 0600. Do not paste a password in a shell command.
+* Set `/etc/r8q-id` last, using the exact deployment file from the
+  rescue build. Sync and unmount cleanly. The UUID and marker identify
+  the deployment and carry no secret or proof of authenticity.
+
+The [users service](../config/phone/r8q-users) prepares the SSH login,
+verifies the effective SSH configuration and leaves the server identity
+local to the handset. The dedicated `operator` key is an **administrator
+credential**. [Its sudo policy](../config/phone/r8q-admin) grants full
+administration without a password. Keep it private. The `agent` account
+is separate and has no sudo policy. The [terminal unit](../config/phone/r8q-terminal.service)
+starts an empty tmux session. A reboot recreates an empty session.
+Checkpoint real jobs explicitly before expecting them to resume.
+
+The [radio service](../config/phone/r8q-radio) checks the WLAN device
+number against sysfs. The downstream
+[qcacld driver](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c#L15760-L15820)
+requires a three-byte ON request at `/dev/wlan` to load the driver.
+wpa_supplicant manages association and rescans. systemd restarts a failed
+process and networkd requests an address on the wireless link.
+Measure a real disconnection and recovery before relying on it.
+
+Tailscale starts with fresh local state. Enroll this node with its own
+identity and check the private network's access rules. Never copy the
+workstation's state. Enroll each authorized SSH client's own public key
+or use an approved, separately tested tailnet SSH policy. Enrollment,
+LAN access, access over the tunnel and access without USB are distinct
+checks.
+
+## Development tools
+
+```sh
+make clients
+tools/builder tools/phone-clients
+(cd .local/work/physical && sha256sum -c clients.sha256)
+```
+
+The [payload](../tools/phone-clients) includes Node.js, npm, Codex,
+Copilot, Vercel, Supabase and AI Memory from the project's ARM64 inputs.
+Git, GitHub CLI, Python and tmux belong to the base. Transfer the payload
+only to the authenticated target. Check the private digest, inspect the
+archive and install the `usr/local` and `opt/clients` trees there under
+root ownership. Open a shell with `sudo -iu agent` and attach with
+`tmux attach -t hub`. Authorize providers separately. No credential,
+production trigger or duplicate job ships with the archive.
+
+Check `systemctl --failed`, `systemctl is-active ssh tailscaled r8q-radio`,
+`/usr/local/bin/r8q-health` and the health timer locally. Keep logs and
+agent sessions private. Record a real edit, test and commit on the phone,
+a reboot without button presses and a second check from an independent
+client with the cable disconnected before claiming a working server.

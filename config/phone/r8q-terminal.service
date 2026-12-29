@@ -1,0 +1,21 @@
+[Unit]
+Description=Empty development terminal for the local agent account
+Requires=r8q-users.service
+After=r8q-users.service
+
+[Service]
+Type=forking
+User=agent
+WorkingDirectory=/home/agent/work
+Environment=HOME=/home/agent
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/tmux new-session -d -s hub
+ExecStop=-/usr/bin/tmux kill-session -t hub
+Restart=on-failure
+RestartSec=15
+UMask=0077
+TasksMax=256
+MemoryHigh=2G
+MemoryMax=3G
+CPUQuota=300%
+NoNewPrivileges=yes

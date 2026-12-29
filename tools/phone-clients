@@ -1,0 +1,38 @@
+#!/bin/bash
+# Build an optional, offline development payload for the native Debian host.
+set -euo pipefail
+umask 022
+cd /sources
+sha256sum --quiet --check /repo/lab/SHA256SUMS
+cmp /repo/lab/npm/package-lock.json /work/clients/package-lock.json
+/repo/tests/clients.sh /work/clients
+mkdir -p /work/physical
+dir=$(mktemp -d /work/physical/clients.XXXXXXXX)
+trap 'rm -rf -- "$dir"' EXIT
+tree=$dir/root
+bin=$tree/usr/local/bin
+modules=$tree/opt/clients/node_modules
+mkdir -p "$modules" "$bin"
+tar -xJf node-v22.23.3-linux-arm64.tar.xz -C "$tree/usr/local" --strip-components=1
+tar -xzf ai-memory-linux-aarch64.tar.gz -C "$bin" ./ai-memory
+tar -xzf supabase_3.1.0_linux_arm64.tar.gz -C "$bin" supabase
+(
+    cd /work/clients/node_modules
+    rsync -aR --safe-links --chmod=Du=rwx,Dgo=rx,Fu=rwX,Fgo=rX \
+        @openai/{codex,codex-linux-arm64} @github/{copilot,copilot-linux-arm64} \
+        @vercel/vc-native-linux-arm64 detect-libc .bin/{codex,copilot,copilot-linux-arm64} "$modules/"
+)
+for name in codex copilot; do ln -s "/opt/clients/node_modules/.bin/$name" "$bin/$name"; done
+ln -s /opt/clients/node_modules/@vercel/vc-native-linux-arm64/bin/vercel "$bin/vercel"
+/repo/tests/clients.sh "$tree/opt/clients"
+for executable in "$bin"/{node,ai-memory,supabase} "$modules"/@vercel/vc-native-linux-arm64/bin/vercel \
+    "$modules"/@openai/codex-linux-arm64/vendor/*/bin/codex "$modules"/@github/copilot-linux-arm64/copilot; do
+    [[ -x $executable ]]
+    file -L "$executable" | grep -q 'ARM aarch64'
+done
+tar -C "$tree" --sort=name --mtime=@1797724800 --owner=0 --group=0 -cf - usr/local opt/clients |
+    gzip -1n >"$dir/clients.tar.gz"
+chmod 600 "$dir/clients.tar.gz"
+mv -T "$dir/clients.tar.gz" /work/physical/clients.tar.gz
+cd /work/physical
+sha256sum clients.tar.gz >clients.sha256

@@ -6,6 +6,12 @@ O kernel nativo ainda precisa de validação física. **Não grave no Galaxy os
 arquivos gerados pelo laboratório.** O modelo de 5G e o S20 FE com Exynos
 ficam fora do escopo.
 
+O [procedimento de compilação para o firmware CVJ1](native-build.md)
+separa a [porta de diagnóstico USB](native-usb.md) da [imagem Debian
+nativa](native-debian.md). O ambiente inicial pode ser diagnosticado
+antes de montar o armazenamento. A chave SSH do operador dá acesso
+administrativo e deve ficar fora do Git. A conta dos agentes é separada.
+
 ## O que já foi verificado
 
 - No Galaxy com Android 12 original, o ADB identificou a placa, o firmware,

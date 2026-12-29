@@ -1,0 +1,15 @@
+#!/bin/sh
+# The dedicated SSH operator administers the device. Agent workloads have no sudo grant.
+set -eu
+[ -f /etc/r8q-users-ready ]
+[ -f /etc/r8q-id ]
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+cd /opt/r8q
+echo '20989c7cfd4d4b636fdb6b6603508cbab0e52564ec63bec109f368a5fd0f7a60  sudo.deb' | sha256sum -c -
+DEBIAN_FRONTEND=noninteractive dpkg -i sudo.deb
+umask 077
+printf '%s\n' 'operator ALL=(ALL:ALL) NOPASSWD: ALL' >/run/r8q-sudoers
+/usr/sbin/visudo -c -f /run/r8q-sudoers
+install -o root -g root -m 0440 /run/r8q-sudoers /etc/sudoers.d/r8q-operator
+/usr/sbin/visudo -c
+touch /etc/r8q-admin-ready

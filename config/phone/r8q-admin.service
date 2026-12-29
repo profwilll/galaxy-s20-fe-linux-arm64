@@ -1,0 +1,11 @@
+[Unit]
+Description=Install the local administrator policy on the phone
+ConditionPathExists=!/etc/r8q-admin-ready
+Requires=r8q-users.service
+After=r8q-users.service local-fs.target
+Before=apt-daily.service apt-daily-upgrade.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/r8q-admin
+RemainAfterExit=yes

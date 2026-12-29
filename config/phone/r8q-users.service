@@ -1,0 +1,10 @@
+[Unit]
+Description=Create separate SSH and agent accounts on the phone
+ConditionPathExists=!/etc/r8q-users-ready
+After=local-fs.target sshd-keygen.service
+Before=ssh.service r8q-terminal.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/r8q-users
+RemainAfterExit=yes
