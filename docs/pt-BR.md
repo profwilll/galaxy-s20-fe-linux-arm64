@@ -19,6 +19,17 @@ ficam fora do escopo.
   O Android voltou dos dois modos com verificação verde, bootloader bloqueado
   e os mesmos mapas de partições. O Wi-Fi voltou a responder a dez pings.
   Nenhum arquivo foi enviado ao modo Download.
+- Em 29/12/2026 o proprietário confirmou o [desbloqueio físico com
+  restauração de fábrica](recovery.md#distinguish-permission-from-an-actual-unlock)
+  no firmware original `G780GXXS3CVJ1` (ZTO). Ativar o seletor OEM
+  deixou o aparelho bloqueado. Com o celular desligado e desconectado,
+  foi preciso segurar os dois volumes antes de inserir o cabo USB. Na tela
+  de aviso, o proprietário seguiu a indicação de toque longo para entrar
+  em **Device unlock mode** e confirmou o apagamento. Após conectar o
+  Wi-Fi e autorizar novamente o ADB, a leitura mudou para
+  `0 / unlocked / orange`. As partições mantiveram os mesmos nomes e
+  tamanhos. A tela confirmou o desbloqueio. Nenhum kernel novo foi
+  necessário para essa operação.
 - O Linux 6.18.70 compilado no notebook iniciou numa máquina virtual ARM64.
   Um teste controlado de falha recuperou o diagnóstico de pânico e a última
   mensagem do console após uma reinicialização virtual.

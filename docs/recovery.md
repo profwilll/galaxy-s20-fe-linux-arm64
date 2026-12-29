@@ -1,9 +1,9 @@
 # Stock recovery and first-boot safety
 
-**Hold all firmware and partition writes.** Physical entry into stock
+**Keep firmware and partition writes out of the rehearsal.** Physical entry into stock
 Recovery and Download Mode has been observed on one confirmed SM-G780G/DS.
-The ability to send a complete image, bootloader eligibility, a compatible
-stock image set and an actual restore remain unverified. Recovery here means
+The owner has since unlocked that handset. An actual restore remains
+unverified. Recovery here means
 restoring a bootable, Samsung-signed OS at a permitted revision. The original
 build, user data and hardware trust state may be impossible to restore.
 
@@ -82,6 +82,58 @@ Save `before.json` using [the probe](hardware.md) **before** the rehearsal.
 The comparison checks the allowlisted properties, kernel options and both
 partition maps. It excludes transient observations such as battery level.
 It cannot compare partition contents or establish the integrity of an image.
+
+### Distinguish permission from an actual unlock
+
+On 2026-12-29 a second supervised session used the same SM-G780G/DS,
+ZTO, `G780GXXS3CVJ1`. After authorization, the stock Developer options
+screen offered **Desbloqueio de OEM**. Confirming **Ativar** changed
+`sys.oem_unlock_allowed` from 0 to 1. The device still reported
+`1 / locked / green` for the flash lock, vbmeta device state and Verified
+Boot. A return through `reboot,lpm` left it in exactly that state. The
+owner subsequently saw **Device unlock mode** at the warning screen after
+holding both ends of the volume rocker *before* connecting USB to the
+powered-off handset. The warning screen itself did not enumerate as
+Download Mode on this host.
+
+The [device-specific guide](https://lineageos.github.io/lineage_wiki/devices/r8q/install/variant1/)
+separates the OEM switch, physical confirmation, wipe, online setup and
+later custom image installation. **The physical confirmation erases user
+data.** Check accounts and recovery first. A short press for Continue
+enters a different mode. Follow only the labels on the handset. The
+Android 13 firmware requirement in that guide applies to installing
+LineageOS. This project did not use an OTA to enable the OEM switch.
+
+The owner held Volume Up at the labelled warning, confirmed the reset,
+completed stock setup with Wi-Fi, enabled debugging and accepted the
+workstation RSA prompt again. USB ID `04e8:6860` appeared before ADB was
+available. ADB then reported `unauthorized` until approval. The new probe
+returned `0 / unlocked / orange`, `sys.oem_unlock_allowed=1` and a warranty
+bit of 0. Developer options showed a checked, read-only OEM control with
+**Gerenciador de inicialização já desbloqueado**. Verity stayed enforcing.
+The only changes in the allowlisted properties were the four lock and
+permission fields. Both partition maps and the sampled kernel configuration
+matched. This observation precedes any custom binary. Do not infer the
+future Knox state from this sample.
+
+Keep the original locked probe. Take a separate probe each time normal
+Android and authorized USB debugging become available again.
+
+```sh
+umask 077
+python3 tools/phone.py probe >.local/device/current.json
+python3 tools/unlock_state.py .local/device/before.json .local/device/current.json
+```
+
+Exit 0 requires a consistent `0 / unlocked / orange` tuple and permission 1.
+Exit 2 means locked, inconsistent readings or missing permission. Exit 1
+means the files cannot be compared. An absent or unsupported value needs
+review. The comparison checks the model, firmware, board selection and
+partition maps. Two identical models cannot be distinguished by these
+reports. Check physical custody, FRP, KG and the Download Mode screen
+separately. No result proves a wipe, VaultKeeper acceptance, availability
+of a restore or permission to write. See the [AOSP boot
+states](https://source.android.com/docs/security/features/verifiedboot/boot-flow).
 
 ## Prepare a stock restore kit
 

@@ -6,8 +6,9 @@ Debian development host with OpenSSH, Tailscale, bounded background jobs
 and command-line AI clients.
 
 **No validated phone installer exists. Do not flash the build artifacts.**
-The kernel runs on QEMU virt. The physical handset still runs its locked
-Samsung OS. A shared `r8q` codename does not establish model compatibility.
+The upstream kernel runs on QEMU virt. The physical handset completed a
+[Samsung bootloader unlock and reset](docs/recovery.md#distinguish-permission-from-an-actual-unlock)
+on its original Android 12 firmware. A shared `r8q` codename does not establish model compatibility.
 
 [Português](docs/pt-BR.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
 [Recovery](docs/recovery.md) · [Contributing](CONTRIBUTING.md)
