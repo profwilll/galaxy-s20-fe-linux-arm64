@@ -28,6 +28,9 @@ through the private tunnel.
 The [server checks](server.md) include a real Git commit pushed from
 ARM64 to GitHub and a signed-in Codex run. They also distinguish
 the live model from earlier synthetic provider checks in QEMU.
+See the [native build and API test](native-workload.md) and the
+[independent SSH measurements](native-observation.md) for reproduction
+on an installed handset.
 
 ## Galaxy S20 FE with stock Android 12
 
