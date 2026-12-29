@@ -38,6 +38,7 @@ def parse(data):
         require(len(end) in (256, 512))
         warnings["opaque_trailer_bytes"] = len(end)
     entries = {}
+    first_xbl = None
     for values in ENTRY.iter_unpack(data[HEADER.size:size]):
         device, blocks, raw = values[1], values[6], values[9]
         name, _, tail = raw.partition(b"\0")
@@ -46,14 +47,26 @@ def parse(data):
         if any(tail):
             warnings["nonzero_name_padding"] = warnings.get("nonzero_name_padding", 0) + 1
         if key in entries:
+            # OWO3CVI1 supplies two XBL entries on different storage units.
+            # Leave XBL unresolved. Do not select either copy by name.
+            if key == "xbl" and first_xbl is not None:
+                require(device == first_xbl[1] == 8 and values[2] != first_xbl[2]
+                        and values[5:7] == first_xbl[5:7] and blocks > 0
+                        and {values[7], first_xbl[7]} == {1, 2})
+                entries[key] = None
+                warnings["repeated_xbl"] = 2
+                first_xbl = None
+                continue
             require(key not in SELECTED)
             warnings["duplicate_unselected"] = warnings.get("duplicate_unselected", 0) + 1
             continue
+        if key == "xbl":
+            first_xbl = values
         entries[key] = (device, blocks)
     return entries, count, warnings
 
 
-def embedded(path, sha):
+def embedded_bytes(path, sha):
     require(path.name.startswith("CSC_") and path.name.endswith(".tar.md5")
             and set(re.findall(r"G78[0-9][A-Z0-9]", path.name.upper())) == {"G780G"})
     with inspect_stock.checked_archive(path, sha) as (source, entries):
@@ -64,7 +77,30 @@ def embedded(path, sha):
         source.seek(item["offset"])
         body = source.read(item["stored_bytes"])
         require(len(body) == item["stored_bytes"])
-        return parse(body)
+        return body
+
+
+def compare_download(reference, capture):
+    """Compare the complete table, independently of the suffixes on both media."""
+    _, n, _ = parse(reference)
+    size = HEADER.size + n * ENTRY.size
+    require(len(reference) == size + 512 and len(capture) == 16384
+            and len(reference) <= len(capture) and not any(capture[len(reference):]))
+    # Parse the bounded table on its own. The final 512 bytes can differ
+    # between the signed distribution and a read from Download Mode.
+    _, observed, _ = parse(capture[:size])
+    require(observed == n)
+    return {"header_equal": capture[:HEADER.size] == reference[:HEADER.size],
+            "all_entry_bytes_equal": capture[HEADER.size:size] == reference[HEADER.size:size],
+            "entry_count": n, "opaque_suffix_equal": capture[size:size + 512] == reference[size:],
+            "zero_padding_bytes": len(capture) - len(reference)}
+
+
+def read_capture(path):
+    require(path.is_file() and not path.is_symlink())
+    with open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW
+                                                            | os.O_NONBLOCK)) as stream:
+        return stream.read(16385)
 
 
 def reference_partitions(path):
@@ -96,6 +132,9 @@ def compare(sizes, table):
         if name not in entries:
             problems[name] = "absent_from_pit"
             continue
+        if entries[name] is None:
+            problems[name] = "ambiguous_partition"
+            continue
         kind, count = entries[name]
         if kind != 8:
             problems[name] = "unverified_storage_type"
@@ -115,10 +154,15 @@ def main():
     parser.add_argument("probe", type=Path)
     parser.add_argument("csc", type=Path)
     parser.add_argument("--sha256", required=True, help="expected digest of the original CSC package")
+    parser.add_argument("--download-pit", type=Path, help="private 16 KiB dump from Download Mode")
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        result = compare(capacities(args.probe), embedded(args.csc, args.sha256))
+        sizes = capacities(args.probe)
+        reference = embedded_bytes(args.csc, args.sha256)
+        result = compare(sizes, parse(reference))
+        if args.download_pit is not None:
+            result["download"] = compare_download(reference, read_capture(args.download_pit))
     except (OSError, ValueError, OverflowError, KeyError, TypeError, RecursionError, struct.error, tarfile.TarError):
         print("Stop. Check probe identity, CSC digest, archive layout and PIT format.", file=sys.stderr)
         return 2

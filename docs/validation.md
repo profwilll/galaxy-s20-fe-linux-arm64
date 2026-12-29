@@ -154,8 +154,8 @@ frames. Selecting DTB 0 and DTBO 3 gave the same merged SHA-256 and reserved
 RAM differences as merging the public r06 reference directly. This check took
 103 seconds under a half-CPU limit. The input archive remained byte-identical.
 No extra file appeared beside it. The tests also reject mismatched digests,
-variant names, truncation, oversized members and concatenated frames. Real
-Samsung archive layout and bootloader fixups remain unverified.
+variant names, truncation, oversized members and concatenated frames. The [physical release](physical.md) was checked
+separately. Bootloader fixups remain unverified.
 
 ### Partition capacity checks
 
@@ -170,8 +170,8 @@ The reader was also run directly on three upstream [PIT test fixtures](https://g
 for unrelated devices. A14M, M3 and Q7MQ yielded 57, 20 and 136 entries.
 All reported a 256 or 512 byte unparsed suffix. M3 exposed nonzero padding
 in four names. Q7MQ repeated three names outside the selected set. All
-three stopped with differences. These are negative controls only. No PIT
-from this Galaxy or from a verified G780G stock archive was available.
+three stopped with differences. These are negative controls only. The later [physical read](physical.md)
+matched the header and 87 entries of the original G780G CSC.
 No PIT file is distributed here.
 
 ## Diskless Linux 6.18.70 under QEMU
@@ -823,5 +823,5 @@ and concurrent work affect these measurements.
 There has been no native phone boot, hardware charger or thermal-control
 validation, UFS write test under mainline, persistent native Wi-Fi, physical
 reset under mainline, production tailnet enrollment or unattended phone workload. Treat the
-[stock recovery requirements](recovery.md) as open. The stock firmware
-inspector has only been tested against synthetic archives.
+[stock recovery requirements](recovery.md) as open. The [original release checks](physical.md)
+found conditions that block automatic restore.

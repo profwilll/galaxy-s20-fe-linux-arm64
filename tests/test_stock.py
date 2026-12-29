@@ -107,6 +107,29 @@ class StockTest(unittest.TestCase):
         self.kit["CSC"] = self.kit["CSC"].rename(self.base / "HOME_CSC_G780GXXS3CVJ1.tar.md5")
         self.assertIn("missing_CSC", self.report()["blocks"])
 
+    def test_owo_rbs_metadata_is_covered_by_md5_but_outside_the_tar(self):
+        path = self.kit["CSC"]
+        tar = path.read_bytes().rsplit(b"  test.tar", 1)[0][:-32]
+        record = (b"Show the build information\nRBS BUILD_ID:56231776\n"
+                  + f"original_tar_file_size:{len(tar)}\n".encode())
+        name = b"  CSC_OWO_G780GOWO3CVI1_CL24797823_QB56231776_REV00_user_low_ship_MULTI_CERT.tar\n"
+
+        def write(prefix, filename=name, hashed=None):
+            covered = prefix if hashed is None else hashed
+            checksum = hashlib.md5(tar + covered, usedforsecurity=False).hexdigest().encode()
+            path.write_bytes(tar + prefix + checksum + filename)
+
+        write(record)
+        self.assertTrue(self.report(0)["packages"]["CSC"]["md5_matches"])
+        write(record, hashed=b"")
+        self.assertIn("CSC_checksum", self.report()["blocks"])
+        for prefix, label in ((record + record, name), (record + b"unknown\n", name),
+                              (record.replace(str(len(tar)).encode(), b"512"), name),
+                              (record, name.replace(b"QB56231776", b"QB56231777")),
+                              (record, name.replace(b"G780G", b"G781B"))):
+            write(prefix, label)
+            self.assertIn("CSC_invalid_archive", self.report()["blocks"])
+
     def test_opaque_trailing_records_and_duplicate_normalized_entries_fail(self):
         self.package("CP", ["modem.bin", "extra/MODEM.bin.LZ4"])
         archive = self.kit["AP"]

@@ -59,12 +59,19 @@ class CheckPIT(unittest.TestCase):
         self.archive = self.root / "CSC_OMC_PRIVATE_G780G_fixture.tar.md5"
         self.data = fixture({key.upper(): size for key, size in SIZES.items()})
 
-    def compare(self, sha):
+    def compare(self, sha, download=None):
+        files = {self.archive, self.probe}
+        args = []
+        if download is not None:
+            path = self.root / "private.pit"
+            path.write_bytes(download)
+            files.add(path)
+            args = ["--download-pit", path]
         result = subprocess.run([sys.executable, pit.__file__, self.probe, self.archive,
-                                 "--sha256", sha], capture_output=True, text=True, timeout=12)
+                                 "--sha256", sha, *args], capture_output=True, text=True, timeout=12)
         self.assertNotIn("private", (result.stderr + result.stdout).lower())
         self.assertNotIn(sha, result.stdout + result.stderr)
-        self.assertEqual(set(self.root.iterdir()), {self.archive, self.probe})
+        self.assertEqual(set(self.root.iterdir()), files)
         return result
 
     def test_only_selected_sizes_and_no_clearance(self):
@@ -93,6 +100,44 @@ class CheckPIT(unittest.TestCase):
             self.assertEqual(data["warnings"]["duplicate_unselected"], 1)
             self.assertEqual(data["warnings"]["nonzero_name_padding"], 1)
             self.assertEqual(data["disposition"], "stop")
+
+    def test_two_xbl_copies_are_unresolved_without_hiding_other_results(self):
+        sample = bytearray(fixture({**SIZES, "XBL": SIZES["xbl"]}))
+        indices = [list(SIZES).index("xbl"), len(SIZES)]
+        for unit, index in enumerate(indices, 1):
+            struct.pack_into("<I", sample, 28 + 132 * index + 7 * 4, unit)
+        result = self.compare(csc(self.archive, sample + bytes(512)))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["differences"], {"xbl": "ambiguous_partition"})
+        self.assertEqual(report["warnings"]["repeated_xbl"], 2)
+        self.assertEqual(report["matched_count"], 11)
+        self.assertFalse(report["flash_authorized"])
+        for field, value in ((1, 4), (2, indices[0]), (5, 1), (6, 0), (7, 1)):
+            changed = sample.copy()
+            struct.pack_into("<I", changed, 28 + 132 * indices[1] + field * 4, value)
+            with self.assertRaises(ValueError):
+                pit.parse(changed)
+
+    def test_download_checks_entire_table_and_records_suffix_separately(self):
+        reference = self.data + b"x" * 512
+        capture = (self.data + b"y" * 512).ljust(16384, b"\0")
+        result = self.compare(csc(self.archive, reference), capture)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["flash_authorized"])
+        self.assertEqual(report["download"], {"header_equal": True, "all_entry_bytes_equal": True,
+                         "entry_count": len(SIZES), "opaque_suffix_equal": False,
+                         "zero_padding_bytes": 16384 - len(reference)})
+        for pos in (9, 28 + 20, 28 + 32, len(self.data) - 1):
+            altered = bytearray(capture)
+            altered[pos] ^= 1
+            result = pit.compare_download(reference, altered)
+            self.assertEqual(result["header_equal"], pos >= 28)
+            self.assertEqual(result["all_entry_bytes_equal"], pos < 28)
+        for bad in (capture[:-1], capture + b"\0", capture[:-1] + b"x", bytes(16384)):
+            with self.assertRaises(ValueError):
+                pit.compare_download(reference, bad)
 
     def test_unknown_sector_missing_partition_and_mismatch(self):
         sizes = {**SIZES, "boot": 65540, "userdata": 0}

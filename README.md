@@ -8,7 +8,8 @@ and command-line AI clients.
 **No validated phone installer exists. Do not flash the build artifacts.**
 The upstream kernel runs on QEMU virt. The physical handset completed a
 [Samsung bootloader unlock and reset](docs/recovery.md#distinguish-permission-from-an-actual-unlock)
-on its original Android 12 firmware. A shared `r8q` codename does not establish model compatibility.
+on its original Android 12 firmware. A [physical Download Mode read](docs/physical.md)
+matched all 87 partition entries in the original CSC. A shared `r8q` codename does not establish model compatibility.
 
 [Português](docs/pt-BR.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
 [Recovery](docs/recovery.md) · [Contributing](CONTRIBUTING.md)

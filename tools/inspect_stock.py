@@ -19,16 +19,25 @@ BLOCK = tarfile.BLOCKSIZE
 
 
 def digest(stream):
-    """Support a single md5sum-style footer immediately after padded tar data."""
+    """Check a plain footer or the RBS record seen on G780G OWO CSC."""
     size = stream.seek(0, os.SEEK_END)
     if size < 3 * BLOCK:
         raise ValueError("short input")
     stream.seek(-BLOCK, os.SEEK_END)
     footer = stream.read(BLOCK).rsplit(b"\0", 1)[-1]
-    match = re.fullmatch(rb"([0-9a-fA-F]{32})(?: [ *][^\r\n\x00]+)?\r?\n?", footer)
+    # RBS is covered by MD5 but is outside the tar. Reject arbitrary text,
+    # duplicate records, a forged length and unrelated build numbers.
+    rbs = re.match(rb"Show the build information\nRBS BUILD_ID:([1-9][0-9]{0,11})\n"
+                   rb"original_tar_file_size:([1-9][0-9]{0,15})\n", footer)
+    prefix = rbs[0] if rbs else b""
+    match = re.fullmatch(rb"([0-9a-fA-F]{32})(?: [ *]([^\r\n\x00]+))?\r?\n?", footer[len(prefix):])
     end = size - len(footer)
     if not match or end % BLOCK:
         raise ValueError("invalid checksum footer")
+    if rbs and (int(rbs[2]) != end or not re.fullmatch(
+            rb"CSC_OWO_G780G[A-Z0-9]{8,12}_CL[0-9]+_QB" + rbs[1] +
+            rb"_REV[0-9]+_user_low_ship_MULTI_CERT\.tar", match[2] or b"")):
+        raise ValueError("inconsistent RBS footer")
     stream.seek(0)
     md5 = hashlib.md5(usedforsecurity=False)
     sha = hashlib.sha256()
@@ -38,6 +47,7 @@ def digest(stream):
             raise ValueError("truncated package")
         md5.update(chunk)
         sha.update(chunk)
+    md5.update(prefix)
     sha.update(footer)
     return end, {"sha256": sha.hexdigest(), "bytes": size,
                  "md5_matches": md5.hexdigest() == match[1].decode().lower()}

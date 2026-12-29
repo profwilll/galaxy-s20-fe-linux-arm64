@@ -193,7 +193,9 @@ python3 tools/inspect_stock.py "$kit"/BL_*.tar.md5 "$kit"/AP_*.tar.md5 \
 
 The [inspector](../tools/inspect_stock.py) has no device or network interface.
 It streams hashes and reads regular tar headers without extracting members.
-It accepts one ordinary md5sum-style footer per archive. It rejects unrecognized
+It accepts one ordinary md5sum-style footer or the [OWO RBS build
+record](physical.md#original-release-and-download-mode) with matching
+tar length and build number. It rejects unrecognized
 footer layouts, nonstandard tar extensions, links, ambiguous names, path
 escapes, duplicate roles and mismatched model or AP/BL names. It flags missing
 core images, protected partitions, userdata, embedded PITs and download lists
@@ -201,8 +203,8 @@ whose filtering needs review. See [the upstream package reader](https://github.c
 for the behavior that motivates these checks.
 
 Exit 2 means stop and inspect the report. Exit 0 means **manual review still
-required**. Only synthetic fixtures have been exercised. Many legitimate
-archives will be flagged, including those with a PIT. Leave them unmodified.
+required**. The original CVJ1 release flagged four conditions,
+including a PIT. Many legitimate archives will be flagged. Leave them unmodified.
 Compare every member and its uncompressed size against a trusted partition
 map. The inspector cannot establish a Samsung signature, sales region,
 anti-rollback acceptance, decompression, image validity or recoverability.
@@ -240,7 +242,10 @@ the size hypothesis for device type 8 is
 [4,096 bytes per block](https://github.com/topjohnwu/samloader-rs/blob/f7cc0e4020e0f1cab00f89e5a4375eebf6c57ed2/pit/src/lib.rs#L201-L211).
 A zero count is unknown. The script compares boot, recovery, dtbo, metadata,
 cache, super, userdata, vbmeta, vbmeta_samsung, xbl, abl and modem. It refuses
-ambiguous target names. Ambiguities in other names, nonzero name padding
+ambiguous target names except for two matching XBL extents on different
+UFS units 1 and 2, which it reports as unresolved. The [physical
+comparison](physical.md) also checks the full table from Download Mode.
+Ambiguities in other names, nonzero name padding
 and observed 256 or 512 byte opaque suffixes are reported as warnings. Other
 unsupported formats stop parsing. It never interprets the suffix as proof
 of a signature.

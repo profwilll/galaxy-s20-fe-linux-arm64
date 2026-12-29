@@ -30,6 +30,13 @@ ficam fora do escopo.
   `0 / unlocked / orange`. As partições mantiveram os mesmos nomes e
   tamanhos. A tela confirmou o desbloqueio. Nenhum kernel novo foi
   necessário para essa operação.
+- Após o desbloqueio, a [leitura física da tabela](physical.md) confirmou
+  as 87 entradas do CSC original. O telefone voltou sozinho ao Android com
+  Wi-Fi e depuração USB. O sufixo da tabela divergiu. O tamanho de
+  USERDATA continua indefinido na tabela. Não houve gravação de imagens.
+- A árvore de hardware do firmware ZTO reserva áreas de memória ausentes
+  no mapa experimental do Linux 6.18.70. A combinação observada usa o
+  primeiro DTB e a quarta sobreposição. Preserve o conjunto original.
 - O Linux 6.18.70 compilado no notebook iniciou numa máquina virtual ARM64.
   Um teste controlado de falha recuperou o diagnóstico de pânico e a última
   mensagem do console após uma reinicialização virtual.
