@@ -1,0 +1,8 @@
+--- a/fs/proc/root.c
++++ b/fs/proc/root.c
+@@ -124 +124,4 @@
+-	sb = sget(fs_type, proc_test_super, proc_set_super, flags, ns);
++	/* The kernel may prepare procfs before the child runs in its new
++	 * user namespace. Use the owner of this PID namespace on both mounts. */
++	sb = sget_userns(fs_type, proc_test_super, proc_set_super, flags,
++			 ns->user_ns, ns);

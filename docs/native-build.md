@@ -60,6 +60,24 @@ corresponding source paths inside the build container.
   `.config` alone cannot distinguish these builds. The IPA platform
   driver remains compiled in and the phone services do not request its
   firmware.
+* The [station address change](../kernel/kona-wlan-id.patch) preserves
+  the locally administered bit on the first provisioned station address.
+  Before this change the driver read the private table and then cleared
+  that bit in the table itself. See [the hardware test](native-debian.md#stable-wireless-identity).
+* The [procfs change](../kernel/kona-procfs.patch) uses the PID
+  namespace owner's user namespace for both the kernel mount and the
+  subsequent userspace mount. It retains the capability check. Compare
+  the [board source](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/fs/proc/root.c#L105-L126)
+  with [upstream 4.19](https://github.com/torvalds/linux/blob/v4.19/fs/proc/root.c#L82-L96).
+  On this port, creating a user namespace and a PID namespace together
+  caused a second procfs mount to fail with `EBUSY`. Separate namespace
+  creation and fork worked. After the change the real Codex sandbox
+  created a private procfs, with seccomp and no-new-privileges active.
+* In this 4.19 tree, the generic nftables NAT and masquerade options
+  need the IPv4 and IPv6 chain and expression implementations as well.
+  The [fragment](../kernel/kona-debian.config) enables both families,
+  counters and limits. The packer verifies the embedded kernel config.
+  Test actual Tailscale health and firewall chains after boot.
 
 The build checks devtmpfs, cgroup PID and CPU controllers, TUN, ext4,
 ramdisk support, pstore, DWC3, ACM, QCA6390, UFS and battery drivers.

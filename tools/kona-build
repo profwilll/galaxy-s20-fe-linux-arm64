@@ -26,6 +26,13 @@ patch --silent --batch --forward --fuzz=0 -o "$staging/max77705.c" \
 wlan=drivers/staging/qcacld-3.0/core/cds/src/cds_api.c
 patch --silent --batch --forward --fuzz=0 -o "$staging/cds_api.c" \
     "$source_dir/$wlan" <kernel/kona-wlan.patch
+wlan_id=drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+patch --silent --batch --forward --fuzz=0 -o "$staging/wlan_hdd_main.c" \
+    "$source_dir/$wlan_id" <kernel/kona-wlan-id.patch
+procfs=fs/proc/root.c
+patch --silent --batch --forward --fuzz=0 -o "$staging/proc-root.c" \
+    "$source_dir/$procfs" <kernel/kona-procfs.patch
+grep -Fq 'if (!ns_capable(ns->user_ns, CAP_SYS_ADMIN))' "$staging/proc-root.c"
 if grep -Fq 'max77705_usbc_fw_setting(max77705, 0);' "$staging/max77705.c"; then
     echo 'USB-C firmware update in probe' >&2
     exit 1
@@ -35,6 +42,8 @@ docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new
     --cpus 2 --memory 2400m --pids-limit 256 \
     -v "$source_dir:/src:ro" -v "$PWD/$staging/max77705.c:/src/$driver:ro" \
     -v "$PWD/$staging/cds_api.c:/src/$wlan:ro" \
+    -v "$PWD/$staging/wlan_hdd_main.c:/src/$wlan_id:ro" \
+    -v "$PWD/$staging/proc-root.c:/src/$procfs:ro" \
     -v "$PWD/$staging/fanotify.c:/src/$fanotify:ro" -v "$llvm:/llvm:ro" -v "$out:/out/kona:rw" -v "$PWD/kernel:/kernel:ro" \
     -v "$PWD/tools:/tools:ro" -e HOME=/tmp -e PATH=/llvm/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     -w /src r8q-lab:trixie /tools/kona-make

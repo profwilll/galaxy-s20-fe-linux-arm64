@@ -156,8 +156,46 @@ ip -4 -o addr show dev wlan0 scope global | grep -q ' inet '
    bytes, a failed IPA firmware load, result `-22` and an assertion. The
    exact reason for the firmware load failure is unknown. **Do not start
    IPA on this configuration.** The trial marker returned the device to
-   RAM, where SSH worked and ext4 completed journal recovery. The next
-   experiment keeps WLAN translation and omits IPA offload in qcacld.
+   RAM, where SSH worked and ext4 completed journal recovery.
+4. **Standalone WLAN.** The [kernel changes](native-build.md#kernel)
+   kept WLAN stage 1 translation active without qcacld IPA offload.
+   The fourth Debian boot produced a usable `wlan0`, DHCP, DNS, NTP
+   and a key-authenticated SSH connection over Wi-Fi. With a second
+   session over USB, blocking Wi-Fi for eight seconds removed carrier
+   and the address. Unblocking it restored the same association and
+   IPv4 in 3.02 seconds. A fresh SSH connection succeeded. This tests
+   local radio interruption. Outages at the access point or ISP can
+   have different recovery times.
 
 Do not publish system journals or pstore contents. They can contain
 device identifiers, network details and memory addresses.
+
+## Stable wireless identity
+
+On two boots the kernel reported that no platform MAC address was set.
+The fallback address and IPv4 lease changed between boots. On an
+accepted CVJ1 installation lacking its own table, the reviewed
+[generator](../tools/phone_wlan_id.py) can create one **on that phone**.
+Use it only after checking the board, boot marker and firmware directory.
+The directory must belong to root and have mode 0700. Keep a second
+session over USB while changing the radio configuration.
+
+```sh
+sudo python3 -I tools/phone_wlan_id.py
+```
+
+The generator creates a local unicast address and writes a mode 0600
+`/usr/lib/firmware/wlan/qca_cld/wlan_mac.bin` through a temporary file
+and an exclusive hard link. It refuses an existing table. Never reuse
+the generated file on another device. Run the reviewed tool from a
+trusted path. For deployment from a workstation supply the script on
+standard input to `sudo python3 -I -` over authenticated SSH.
+
+On the next boot the [driver parser](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg.c#L221-L339)
+accepted the table. The [station setup](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c#L6386-L6403)
+then cleared the local bit. This also changed the address used to derive
+the P2P address. The [small driver fix](../kernel/kona-wlan-id.patch)
+keeps the primary provisioned address intact. A comparison of all six
+bytes with the live interface succeeded after the next kernel update.
+DHCP still controls lease assignment. Use the tailnet for a stable
+management endpoint.

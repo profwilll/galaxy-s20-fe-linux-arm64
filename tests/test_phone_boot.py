@@ -49,7 +49,13 @@ class PrepareBoot(unittest.TestCase):
                 b"IKCFG_ST" + gzip.compress(config) + b"IKCFG_ED"
 
         boot.check_kernel(image(cfg), cfg)
-        for c in (cfg.replace(b"CONFIG_TUN=y", b""), cfg + b"CONFIG_FW_LOADER_USER_HELPER=y\n",
+        for feature in ("TUN", "SECCOMP_FILTER", "USER_NS", "PID_NS", "NET_NS",
+                        "NFT_COUNTER", "NFT_CHAIN_NAT_IPV4", "NFT_CHAIN_NAT_IPV6",
+                        "NFT_MASQ_IPV4", "NFT_MASQ_IPV6"):
+            missing = cfg.replace(f"CONFIG_{feature}=y\n".encode(), b"")
+            with self.subTest(feature=feature), self.assertRaises(ValueError):
+                boot.check_kernel(image(missing), missing)
+        for c in (cfg + b"CONFIG_FW_LOADER_USER_HELPER=y\n",
                   cfg + b"CONFIG_SENSORS_A96T3X6_FORCE_FW_UPDATE=y\n"):
             with self.assertRaises(ValueError):
                 boot.check_kernel(image(c), c)
