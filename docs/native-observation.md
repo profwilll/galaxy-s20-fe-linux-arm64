@@ -47,6 +47,25 @@ also checked against the boot ID recorded immediately after restart.
 The report command processed the original 61 records. A separate live
 run of the published collector completed two checks 60 seconds apart.
 
+### After the measurement
+
+Debian had marked a restart pending for `dbus`. The phone rebooted
+after the hour ended. A separate SSH attempt timed out during that
+transition. The next pinned connection over Tailscale returned a new
+boot ID at 21.50 seconds of kernel uptime. An independent LAN login
+confirmed the same new boot ID. The original host key and the three
+operator public keys remained in place.
+
+The first readiness check still lacked time synchronization. At
+49.69 seconds NTP reported synchronized. The next check passed all
+ten service and ten readiness checks, with zero failed units and no
+pending reboot. The administrative and agent shells both used UTF-8.
+The kernel restrictions, charge cap, three CPU frequency governors
+and separate Codex and GitHub logins survived the restart. The terminal
+service created a fresh `hub` session.
+The temporary idle-state override described below reverted to the
+kernel default as expected.
+
 ## Repeat a bounded test
 
 Use a trusted workstation with Python 3 and OpenSSH. Configure the
