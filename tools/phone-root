@@ -15,6 +15,7 @@ e2fsck -fn "$base"
 debugfs -R 'cat /r8q/base.packages' "$base" 2>/dev/null | cmp - /work/debian-arm64.packages
 grep -q '^libc6:arm64' /work/debian-arm64.packages
 grep -Eq '^systemd[[:space:]]257\.' /work/debian-arm64.packages
+(cd "$out/qrtr" && sha256sum --strict -c SHA256SUMS)
 cp --sparse=always "$base" root.ext4
 chmod 600 root.ext4
 tune2fs -O ^orphan_file -L R8QDEBIAN13 -U "$uuid" root.ext4 >/dev/null
@@ -45,6 +46,7 @@ rm /etc/resolv.conf
 symlink /etc/resolv.conf /run/systemd/resolve/stub-resolv.conf
 mkdir /usr/lib/firmware
 mkdir /opt/r8q
+mkdir /opt/r8q/qrtr
 mkdir /etc/systemd/journald.conf.d
 mkdir /etc/systemd/pstore.conf.d
 rm /etc/systemd/system/multi-user.target.wants/wpa_supplicant.service
@@ -66,14 +68,18 @@ add_file "$sudo_deb" /opt/r8q/sudo.deb 600
 add_file r8q-health /usr/local/bin/r8q-health 755
 add_file r8q-link /usr/local/libexec/r8q-link 755
 add_file /repo/kernel/r8q-gadget /usr/local/libexec/r8q-gadget 755
+add_file "$out/qrtr/qrtr-ns" /usr/local/libexec/qrtr-ns 755
+add_file "$out/qrtr/qrtr-lookup" /usr/local/bin/qrtr-lookup 755
+add_file "$out/qrtr/LICENSE" /opt/r8q/qrtr/LICENSE 644
+add_file /repo/src/wlfw.py /usr/local/libexec/r8q-wlfw 644
 add_file "$ts/tailscale" /usr/bin/tailscale 755
 add_file "$ts/tailscaled" /usr/sbin/tailscaled 755
 add_file tailscaled.defaults /etc/default/tailscaled 644
 add_file "$ts/systemd/tailscaled.service" /etc/systemd/system/tailscaled.service 644
-for tool in r8q-{users,admin,radio}; do
+for tool in r8q-{users,admin,radio,trial}; do
     add_file "/repo/config/phone/$tool" "/usr/local/libexec/$tool" 755
 done
-for unit in r8q-{users,admin,radio,terminal,usb}.service tailscaled.service; do
+for unit in r8q-{users,admin,qrtr,wlfw,radio,terminal,usb}.service tailscaled.service; do
     if [[ $unit != tailscaled.service ]]; then
         add_file "/repo/config/phone/$unit" "/etc/systemd/system/$unit" 644
     fi

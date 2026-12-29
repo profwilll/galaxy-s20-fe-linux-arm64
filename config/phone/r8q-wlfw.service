@@ -1,0 +1,22 @@
+[Unit]
+Description=Subscribe to QCA6390 firmware status on the CVJ1 board
+ConditionKernelCommandLine=r8q.target=G780GXXS3CVJ1
+Requires=r8q-qrtr.service
+After=r8q-qrtr.service
+Before=r8q-radio.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/r8q-wlfw
+Restart=on-failure
+RestartSec=2
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_QIPCRTR
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

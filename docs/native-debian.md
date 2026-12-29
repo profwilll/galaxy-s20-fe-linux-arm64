@@ -18,6 +18,7 @@ before copying the deployment ID.
 ```sh
 umask 077
 tools/fetch server
+tools/phone-qrtr
 install -m 600 .local/phone-output/deployment .local/work/physical/deployment
 tools/builder tools/phone-root
 (cd .local/work/physical && sha256sum -c root.sha256)
@@ -110,3 +111,53 @@ Check `systemctl --failed`, `systemctl is-active ssh tailscaled r8q-radio`,
 agent sessions private. Record a real edit, test and commit on the phone,
 a reboot without button presses and a second check from an independent
 client with the cable disconnected before claiming a working server.
+
+## Radio bring-up
+
+The first [native boot](physical-boot.md) exposed three distinct stages.
+Keep the ARM64 tools, wireless data and user credentials separate. A
+running systemd unit can be blocked in the kernel while writing to the
+radio device. Check the netdev and address as well.
+
+```sh
+systemctl show -p ActiveState -p SubState -p NRestarts r8q-qrtr r8q-wlfw r8q-radio
+test -d /sys/class/net/wlan0
+test "$(cat /sys/class/net/wlan0/operstate)" = up
+ip -4 -o addr show dev wlan0 scope global | grep -q ' inet '
+```
+
+1. **Service discovery.** The PCIe device reported `17cb:1101`.
+   The MHI transport reached mission mode and exposed IPCR, but CNSS
+   timed out waiting for firmware readiness. This 4.19 tree has QRTR
+   sockets and transports and requires a userspace name server.
+   Build [linux-msm/qrtr at 6d950d2](https://github.com/linux-msm/qrtr/tree/6d950d26e50d9ea3607510308fdd653bccc54400)
+   with [the pinned wrapper](../tools/phone-qrtr). This is the last
+   revision before removal of the daemon. The [name service](../config/phone/r8q-qrtr.service)
+   runs before the radio and uses the kernel's local node ID. On the
+   phone, `qrtr-lookup` then found service 69, version 1, instance 1,
+   on node 7. The kernel immediately reported a WLFW QMI connection.
+2. **Firmware indications.** The original DT contains
+   `cnss-daemon-support`. The [CNSS host capability code](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/net/wireless/cnss2/qmi.c#L204-L210)
+   announces two clients. A boot with QRTR alone timed out twice.
+   Subscribing a second client to status notifications immediately
+   produced memory-ready and initialization-done indications. The
+   [Debian listener](../src/wlfw.py) uses the
+   [WLFW v01 message layout](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/net/wireless/cnss_utils/wlan_firmware_service_v01.c#L536)
+   with its own client ID. It waits for the local name service, validates
+   the announcement and subscribes again after a service departure.
+   All board, calibration and regulatory transfers remain with the driver.
+   The next boot reached FW_READY during the first five seconds.
+3. **Host probe.** The original build then returned `-14` on the host
+   probe. The [WLAN probe](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_driver_ops.c#L435-L456)
+   can return that value on a difference between WLAN and IPA SMMU
+   state. WLAN reported active stage 1 translation. The packet accelerator
+   remained offline. A single manual attempt to load the original IPA
+   firmware caused a kernel panic. The saved console contained corrupt
+   bytes, a failed IPA firmware load, result `-22` and an assertion. The
+   exact reason for the firmware load failure is unknown. **Do not start
+   IPA on this configuration.** The trial marker returned the device to
+   RAM, where SSH worked and ext4 completed journal recovery. The next
+   experiment keeps WLAN translation and omits IPA offload in qcacld.
+
+Do not publish system journals or pstore contents. They can contain
+device identifiers, network details and memory addresses.

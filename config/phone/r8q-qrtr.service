@@ -1,0 +1,20 @@
+[Unit]
+Description=Qualcomm IPC Router name service for the downstream r8q kernel
+ConditionKernelCommandLine=r8q.target=G780GXXS3CVJ1
+After=local-fs.target
+Before=r8q-radio.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/libexec/qrtr-ns -f
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

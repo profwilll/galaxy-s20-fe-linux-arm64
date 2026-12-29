@@ -1,0 +1,35 @@
+#!/bin/bash
+# The downstream 4.19 kernel uses a userspace QRTR name service.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+rev=6d950d26e50d9ea3607510308fdd653bccc54400
+src=.local/sources/qrtr
+out=.local/work/physical/qrtr
+mkdir -p .local/sources "$out"
+[[ ! -L $src && ! -L $out ]]
+if [[ ! -d $src ]]; then
+    git init -q "$src"
+fi
+if ! git -C "$src" cat-file -e "$rev^{commit}" 2>/dev/null; then
+    git -C "$src" fetch --depth=1 --no-tags https://github.com/linux-msm/qrtr.git "$rev"
+fi
+tmp=$(mktemp -d "$out"/build.XXXXXXXX)
+trap 'rm -rf -- "$tmp"' EXIT
+git -C "$src" archive --format=tar "$rev" -- include lib src LICENSE qrtr-ns.service.in >"$tmp/src.tar"
+echo "53433f2500aad0b5139fdd659858f763868c0ab0316ff451bf258214b7e96a97  $tmp/src.tar" | sha256sum -c -
+docker run --rm --network none --pull never --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,nosuid,nodev,exec,size=60m \
+    --pids-limit 48 --cpus 1 --memory 400m -v "$PWD/$tmp:/out:rw" -w /tmp r8q-lab:trixie bash -ec '
+    tar -xf /out/src.tar
+    opts=(-Iinclude -std=gnu11 -O2 -Wall -fstack-protector-strong -D_FORTIFY_SOURCE=2
+        -static-pie -Wl,-z,noexecstack,-z,relro,-z,now -s)
+    aarch64-linux-gnu-gcc "${opts[@]}" -o /out/qrtr-ns src/{addr,hash,map,ns,util,waiter}.c lib/{logging,qmi,qrtr}.c
+    aarch64-linux-gnu-gcc "${opts[@]}" -o /out/qrtr-lookup src/lookup.c lib/{logging,qmi,qrtr}.c
+    cp LICENSE /out/LICENSE
+    cd /out
+    for exe in qrtr-ns qrtr-lookup; do file "$exe" |grep -q "ARM aarch64";done
+    sha256sum qrtr-ns qrtr-lookup LICENSE >SHA256SUMS'
+mv -t "$out" "$tmp"/{qrtr-ns,qrtr-lookup,LICENSE,SHA256SUMS}
+(cd "$out" && sha256sum -c SHA256SUMS)
