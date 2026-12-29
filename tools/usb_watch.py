@@ -10,6 +10,22 @@ import time
 DEVICES = Path("/sys/bus/usb/devices")
 
 
+def native_gadget(entry):
+    """Recognize the strings requested by PID 1 or the downstream ACM override."""
+    def attr(name):
+        return (entry / name).read_text().strip()
+
+    if (attr("idVendor"), attr("idProduct")) != ("1d6b", "0104"):
+        return False
+    strings = attr("manufacturer"), attr("product")
+    if strings == ("r8q", "r8q bringup"):
+        return True
+    # CONFIG_USB_ANDROID_SAMSUNG_COMPOSITE replaces both strings when the
+    # UDC binds. Require the observed two-interface communications device.
+    return (strings == ("SAMSUNG", "SAMSUNG_Android") and
+            attr("bDeviceClass") == "02" and attr("bNumInterfaces") == "2")
+
+
 def snapshot(devices, port=None):
     if port and not re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*(?:\.[1-9][0-9]*)*", port):
         raise ValueError("invalid port")
@@ -22,11 +38,8 @@ def snapshot(devices, port=None):
             if vendor != "04e8" and not port:
                 continue
             product = (entry / "idProduct").read_text().strip().lower()
-            if vendor != "04e8":
-                if ((vendor, product) != ("1d6b", "0104") or
-                        (entry / "manufacturer").read_text().strip() != "r8q" or
-                        (entry / "product").read_text().strip() != "r8q bringup"):
-                    return {"state": "other"}
+            if vendor != "04e8" and not native_gadget(entry):
+                return {"state": "other"}
         except FileNotFoundError:
             continue
         if not re.fullmatch("[0-9a-f]{4}", product):

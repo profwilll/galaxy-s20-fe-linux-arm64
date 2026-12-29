@@ -11,15 +11,15 @@ import sys
 import time
 import tty
 
+from usb_watch import native_gadget
+
 
 def device(port, base=Path("/sys")):
     if not re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*(?:\.[1-9][0-9]*)*", port):
         raise ValueError
     usb = (base / "bus/usb/devices" / port).resolve(strict=True)
-    for attr, expected in (("idVendor", "1d6b"), ("idProduct", "0104"),
-                           ("manufacturer", "r8q"), ("product", "r8q bringup")):
-        if (usb / attr).read_text().strip() != expected:
-            raise ValueError
+    if not native_gadget(usb):
+        raise ValueError
     matches = []
     for item in (base / "class/tty").glob("ttyACM*"):
         if re.fullmatch(r"ttyACM[0-9]+", item.name) and item.resolve().is_relative_to(usb):
@@ -113,6 +113,29 @@ def proxy(fd, source=0, sink=1):
                 upstream.extend(chunk)
 
 
+def ready_device(port):
+    # A first request following a CDC hangup sometimes times out on CVJ1.
+    # Only repeat the read-only status check. Never replay an SSH connection.
+    for attempt in range(2):
+        path, number = device(port)
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISCHR(info.st_mode) or info.st_rdev != number or device(port) != (path, number):
+                raise ValueError
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            tty.setraw(fd)
+            return fd, handshake(fd, True, timeout=2 + 3 * attempt)
+        except TimeoutError:
+            os.close(fd)
+            if attempt:
+                raise
+            time.sleep(1.1)
+        except BaseException:
+            os.close(fd)
+            raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", help="physical Linux USB path from the earlier stock probe")
@@ -121,18 +144,12 @@ def main():
     if not args.status and (os.isatty(0) or os.isatty(1)):
         parser.error("use --status or run as SSH ProxyCommand")
     try:
-        path, number = device(args.port)
-        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY | os.O_NOFOLLOW)
+        fd, result = ready_device(args.port)
         try:
-            info = os.fstat(fd)
-            if not stat.S_ISCHR(info.st_mode) or info.st_rdev != number or device(args.port) != (path, number):
-                raise ValueError
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            tty.setraw(fd)
-            result = handshake(fd, args.status)
             if args.status:
                 print(" ".join(f"{k}={int(v)}" for k, v in result.items()))
             else:
+                handshake(fd, False)
                 proxy(fd)
         finally:
             os.close(fd)

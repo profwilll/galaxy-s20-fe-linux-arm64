@@ -10,6 +10,7 @@ import termios
 import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -42,9 +43,37 @@ class SerialLinkTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             serial.device("1-7", self.root)
         (tty / "ttyACM7").unlink()
+        (board / "manufacturer").write_text("SAMSUNG\n")
+        (board / "product").write_text("SAMSUNG_Android\n")
+        (board / "bDeviceClass").write_text("02\n")
+        (board / "bNumInterfaces").write_text(" 2\n")
+        self.assertEqual(serial.device("1-7", self.root), (Path("/dev/ttyACM3"), os.makedev(166, 3)))
+        (board / "bNumInterfaces").write_text("3")
+        with self.assertRaises(ValueError):
+            serial.device("1-7", self.root)
+        (board / "bNumInterfaces").write_text("2")
         (board / "idProduct").write_text("685d")
         with self.assertRaises(ValueError):
             serial.device("1-7", self.root)
+
+    def test_reopen_only_after_status_timeout(self):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        tty_node = Path(os.ttyname(slave)), os.fstat(slave).st_rdev
+        reply = {"userdata_node": True, "wlan0": False, "battery_temp": True}
+        with mock.patch.object(serial, "device", return_value=tty_node), \
+                mock.patch.object(serial.time, "sleep"), \
+                mock.patch.object(serial, "handshake", side_effect=[TimeoutError, reply]) as fn:
+            fd, result = serial.ready_device("1-7")
+            os.close(fd)
+            self.assertEqual(result, reply)
+            self.assertEqual([call.args[1] for call in fn.call_args_list], [True, True])
+            fn.reset_mock(side_effect=True)
+            fn.side_effect = ValueError
+            with self.assertRaises(ValueError):
+                serial.ready_device("1-7")
+            self.assertEqual(fn.call_count, 1)
 
     def start(self):
         binary = self.root / "link"

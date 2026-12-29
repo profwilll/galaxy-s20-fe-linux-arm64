@@ -8,6 +8,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 
 class WatchTest(unittest.TestCase):
+    def test_samsung_composite_overrides_both_strings_only_on_acm(self):
+        from usb_watch import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dev = base / "2-1"
+            dev.mkdir()
+            attrs = dict(idVendor="1d6b", idProduct="0104", manufacturer="SAMSUNG",
+                         product="SAMSUNG_Android", bDeviceClass="02", bNumInterfaces=" 2")
+            for name, value in attrs.items():
+                (dev / name).write_text(value + "\n")
+            self.assertEqual(snapshot(base), {"state": "absent"})
+            self.assertEqual(snapshot(base, dev.name), {"state": "enumerated", "usb_id": "1d6b:0104"})
+            for name, value in dict(manufacturer="r8q", product="r8q bringup",
+                                    bDeviceClass="00", bNumInterfaces="3", idProduct="0105").items():
+                (dev / name).write_text(value)
+                self.assertEqual(snapshot(base, dev.name), {"state": "other"})
+                (dev / name).write_text(attrs[name])
+
     def test_follow_one_physical_port_through_a_native_boot(self):
         from usb_watch import snapshot
         with tempfile.TemporaryDirectory() as tmp:

@@ -16,10 +16,15 @@ python3 tools/usb_watch.py --port "$port" --seconds 600 >.local/console-observat
 ```
 
 The observer follows the original port. It reports Samsung enumeration
-changes and recognizes the native gadget only by its USB IDs and both
-product strings. An unrelated device stops the observation. Without a
-port, the observer still watches Samsung devices exclusively. USB IDs
-alone do not authenticate the peer.
+changes and the native gadget at `1d6b:0104`. The ramdisk requests
+`r8q` and `r8q bringup`. On the physical device the first monitor
+reported `other` despite a working ACM interface. The
+[Samsung composite driver](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/9ac73d6d2540da4708564b26e6e8a800136523e4/drivers/usb/gadget/configfs.c#L400-L408)
+overrides both strings at bind time. The tools now accept the observed
+`SAMSUNG` and `SAMSUNG_Android` pair with class 02 and two interfaces.
+An unrelated device stops the observation. Without a port the observer
+still watches Samsung devices exclusively. USB IDs, strings and class
+do not authenticate the peer.
 
 ## Distinguish enumeration from a shell
 
@@ -33,6 +38,11 @@ for the radio is expected before the WLAN driver loads. No sensor value,
 partition contents or identifying data cross the link in this exchange.
 The proxy checks that a single ACM device belongs to this port and
 verifies the character device number before touching the terminal.
+The first request after a hangup sometimes timed out. On a status timeout
+the proxy closes the tty, waits and makes one fresh status query.
+It sends CONNECT only after a valid reply and never repeats CONNECT
+or the remote command. Reuse a single OpenSSH control socket inside
+a mode 0700 directory during lengthy transfers.
 
 For a shell, use OpenSSH with an independently generated operator key.
 The rescue daemon listens only on loopback, refuses passwords and
@@ -60,7 +70,10 @@ ssh -F /dev/null -T -i "$identity/operator" -o IdentitiesOnly=yes \
 ```
 
 On the Debian side use a separate known-hosts file and
-`operator@r8q-debian`. Never replace the machine's SSH configuration,
+`operator@r8q-debian`. If you generated the permanent SSH server key
+on the handset during staging, pin its public part through the authenticated
+rescue channel before the first Debian boot. Use strict checking from
+the first connection. Never replace the machine's SSH configuration,
 overwrite another key file or publish the contents of these files.
 
 ## Scope of the checks
