@@ -93,6 +93,38 @@ The client confirmed the hostname and user. The server independently
 matched the SSH acceptance record to the client's key and tailnet
 address. The original workstation login remained usable.
 
+## Base system checks
+
+The minimal Debian filesystem had a dangling `/etc/default/locale`
+link. SSH sessions started in ASCII and PAM logged a missing file on
+every login. The [image builder](../tools/phone-root) now supplies
+[`/etc/locale.conf`](https://manpages.debian.org/trixie/systemd/locale.conf.5.en.html)
+with `LANG=C.UTF-8`. A fresh operator login and the agent shell both
+reported UTF-8 and handled accented text. The tmux service also uses
+UTF-8.
+
+The [handset sysctls](../config/phone/90-r8q.conf) restrict raw
+kernel messages and unprivileged BPF. They also enable the kernel's
+[link and file protections](https://docs.kernel.org/admin-guide/sysctl/fs.html)
+in shared directories. After applying them, verify that root still
+has diagnostics and the development account cannot dump the kernel
+log. Keep raw logs local. Some board drivers include private metadata
+even in routine messages.
+
+```sh
+locale charmap
+sudo -iu agent locale charmap
+sudo dmesg >/dev/null && echo 'Admin diagnostics OK'
+sudo -u agent dmesg >/dev/null 2>&1 && echo 'Unexpected kernel log access'
+sudo apt-get update
+sudo apt-get -s upgrade
+```
+
+Review signed Debian updates before installing. A security update on
+the phone upgraded 17 packages. The separate Samsung board kernel,
+firmware and manually staged ARM64 clients need their own review and
+recovery plan.
+
 ## After a restart
 
 ```sh

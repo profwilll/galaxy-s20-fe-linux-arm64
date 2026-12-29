@@ -26,6 +26,9 @@ for path in /r8q /etc/r8q-id /etc/.r8q-trial-id /etc/r8q-operator.pub /etc/r8q-u
 done
 [[ -z $(reader 'cat /etc/machine-id') ]]
 [[ $(reader 'cat /etc/hostname') == r8q-debian ]]
+[[ $(reader 'cat /etc/locale.conf') == LANG=C.UTF-8 ]]
+reader 'stat /etc/default/locale' | grep -Fx 'Fast link dest: "../locale.conf"' >/dev/null
 reader 'cat /etc/fstab' | grep -Eq '^UUID=[0-9a-f-]{36} / ext4 defaults,noatime,errors=remount-ro 0 1$'
 reader 'cat /etc/ssh/sshd_config.d/00-r8q.conf' | cmp - /repo/config/etc/ssh/sshd_config.d/00-r8q.conf
+reader 'cat /etc/sysctl.d/90-r8q.conf' | cmp - /repo/config/phone/90-r8q.conf
 echo 'Private base ready for a separate deployment. No operator identity, Wi-Fi secret or activation marker.'

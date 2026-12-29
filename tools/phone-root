@@ -32,6 +32,8 @@ done
 printf 'UUID=%s / ext4 defaults,noatime,errors=remount-ro 0 1\n' "$uuid" >fstab
 echo r8q-debian >hostname
 printf '127.0.0.1 localhost\n127.0.1.1 r8q-debian\n::1 localhost ip6-localhost\n' >hosts
+# Debian's /etc/default/locale is a symlink here. PAM reads it at SSH login.
+printf 'LANG=C.UTF-8\n' >locale.conf
 printf 'PORT="41641"\nFLAGS="--no-logs-no-support"\n' >tailscaled.defaults
 cat >changes <<'CHANGES'
 rm /r8q/seed
@@ -59,12 +61,13 @@ add_file() {
     [[ -s $1 && -f $1 && ! -L $1 ]]
     printf 'write %s %s\nset_inode_field %s mode 0100%s\n' "$1" "$2" "$2" "$3" >>changes
 }
-for name in fstab hostname hosts; do add_file "$name" "/etc/$name" 644; done
+for name in fstab hostname hosts locale.conf; do add_file "$name" "/etc/$name" 644; done
 for item in ssh/sshd_config.d/00-r8q.conf systemd/network/30-r8q-wifi.network \
         systemd/{journald,pstore}.conf.d/60-r8q.conf systemd/system/r8q-health.{service,timer}; do
     add_file "/repo/config/etc/$item" "/etc/$item" 644
 done
 add_file "$sudo_deb" /opt/r8q/sudo.deb 600
+add_file /repo/config/phone/90-r8q.conf /etc/sysctl.d/90-r8q.conf 644
 add_file r8q-health /usr/local/bin/r8q-health 755
 add_file /repo/tools/phone_status.py /usr/local/bin/r8q-status 755
 add_file r8q-link /usr/local/libexec/r8q-link 755
