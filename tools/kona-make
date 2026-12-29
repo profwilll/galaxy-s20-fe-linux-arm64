@@ -27,8 +27,20 @@ if grep -Eq '^CONFIG_(FW_LOADER_USER_HELPER(_FALLBACK)?|SENSORS_A96T3X6_FORCE_FW
     echo 'Unexpected firmware helper or forced update' >&2
     exit 1
 fi
-kernel_make Image.gz dtbs
+# These are qcacld Kbuild overrides. Keep PCIe stage 1 translation and
+# the normal mapping lifecycle independently of packet acceleration.
+kernel_make CONFIG_IPA_OFFLOAD=n CONFIG_ENABLE_SMMU_S1_TRANSLATION=y \
+    CONFIG_SMMU_S1_UNMAP=y Image.gz dtbs
 cd "$out"
+for obj in cds/src/.cds_api.o.cmd hdd/src/.wlan_hdd_driver_ops.o.cmd; do
+    cmd=drivers/staging/qcacld-3.0/core/$obj
+    grep -Fq -- '-DENABLE_SMMU_S1_TRANSLATION' "$cmd"
+    grep -Fq -- '-DCONFIG_SMMU_S1_UNMAP' "$cmd"
+    if grep -Fq -- '-DIPA_OFFLOAD' "$cmd"; then
+        echo 'unexpected WLAN IPA offload' >&2
+        exit 1
+    fi
+done
 gzip -cd arch/arm64/boot/Image.gz | cmp arch/arm64/boot/Image -
 sha256sum .config arch/arm64/boot/Image{,.gz} >kona.sha256
 cat include/config/kernel.release kona.sha256

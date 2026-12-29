@@ -1,0 +1,13 @@
+--- a/drivers/staging/qcacld-3.0/core/cds/src/cds_api.c
++++ b/drivers/staging/qcacld-3.0/core/cds/src/cds_api.c
+@@ -2933,0 +2934 @@
++#ifdef IPA_OFFLOAD
+@@ -2934,0 +2936 @@
++#endif
+@@ -2953,0 +2956 @@
++#ifdef IPA_OFFLOAD
+@@ -2967,0 +2971,4 @@
++#else
++	/* A standalone WLAN client still uses the active PCIe SMMU. */
++	osdev->smmu_s1_enabled = wlan_smmu_enabled;
++#endif

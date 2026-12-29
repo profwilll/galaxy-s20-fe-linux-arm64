@@ -37,8 +37,8 @@ values. If a superseded package is missing, locate the exact version in
 [a Debian snapshot](https://snapshot.debian.org/) and verify the existing
 pin. Keep the archive cache in `.local/sources/target-debs`.
 
-The wrapper applies two local changes in temporary files mounted over
-the two source paths inside the build container.
+The wrapper applies local changes in temporary files mounted over the
+corresponding source paths inside the build container.
 
 * The [MAX77705 change](../kernel/kona-max77705.patch) reads version
   registers in place of an automatic controller firmware update during
@@ -48,6 +48,18 @@ the two source paths inside the build container.
 * Enabling fanotify exposed an undeclared `old_memcg` in
   `fanotify_alloc_event`. The [one-line declaration](../kernel/kona-fanotify.patch)
   matches the allocation accounting in this tree's inotify implementation.
+* The first [hardware trial](native-debian.md#radio-bring-up) reached
+  WLAN FW_READY and failed the host probe with IPA unavailable.
+  The [WLAN change](../kernel/kona-wlan.patch) lets qcacld use the
+  existing WLAN SMMU domain when the packet offload component is absent.
+  The [Kbuild invocation](../tools/kona-make) sets
+  `CONFIG_IPA_OFFLOAD=n` explicitly and keeps
+  `CONFIG_ENABLE_SMMU_S1_TRANSLATION=y` and `CONFIG_SMMU_S1_UNMAP=y`.
+  These qcacld options come from Make variables. The build checks the
+  actual compiler flags for both the CDS and HDD objects. The kernel
+  `.config` alone cannot distinguish these builds. The IPA platform
+  driver remains compiled in and the phone services do not request its
+  firmware.
 
 The build checks devtmpfs, cgroup PID and CPU controllers, TUN, ext4,
 ramdisk support, pstore, DWC3, ACM, QCA6390, UFS and battery drivers.

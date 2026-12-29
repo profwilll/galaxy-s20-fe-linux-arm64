@@ -23,6 +23,9 @@ patch --silent --batch --forward --fuzz=0 -o "$staging/fanotify.c" \
 driver=drivers/mfd/max77705.c
 patch --silent --batch --forward --fuzz=0 -o "$staging/max77705.c" \
     "$source_dir/$driver" <kernel/kona-max77705.patch
+wlan=drivers/staging/qcacld-3.0/core/cds/src/cds_api.c
+patch --silent --batch --forward --fuzz=0 -o "$staging/cds_api.c" \
+    "$source_dir/$wlan" <kernel/kona-wlan.patch
 if grep -Fq 'max77705_usbc_fw_setting(max77705, 0);' "$staging/max77705.c"; then
     echo 'USB-C firmware update in probe' >&2
     exit 1
@@ -31,6 +34,7 @@ docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp:rw,nosuid,nodev,exec,size=384m \
     --cpus 2 --memory 2400m --pids-limit 256 \
     -v "$source_dir:/src:ro" -v "$PWD/$staging/max77705.c:/src/$driver:ro" \
+    -v "$PWD/$staging/cds_api.c:/src/$wlan:ro" \
     -v "$PWD/$staging/fanotify.c:/src/$fanotify:ro" -v "$llvm:/llvm:ro" -v "$out:/out/kona:rw" -v "$PWD/kernel:/kernel:ro" \
     -v "$PWD/tools:/tools:ro" -e HOME=/tmp -e PATH=/llvm/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     -w /src r8q-lab:trixie /tools/kona-make
