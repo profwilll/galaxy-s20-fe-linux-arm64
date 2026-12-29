@@ -8,6 +8,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 
 class WatchTest(unittest.TestCase):
+    def test_follow_one_physical_port_through_a_native_boot(self):
+        from usb_watch import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            dev = base / "1-3.2"
+            dev.mkdir()
+            for attr, value in (("idVendor", "1d6b"), ("idProduct", "0104"),
+                                ("manufacturer", "r8q"), ("product", "r8q bringup")):
+                (dev / attr).write_text(value)
+            self.assertEqual(snapshot(base), {"state": "absent"})
+            self.assertEqual(snapshot(base, "1-2"), {"state": "absent"})
+            self.assertEqual(snapshot(base, dev.name), {"state": "enumerated", "usb_id": "1d6b:0104"})
+            (dev / "product").write_text("do not disclose another device")
+            self.assertEqual(snapshot(base, dev.name), {"state": "other"})
+            with self.assertRaises(ValueError):
+                snapshot(base, "../1-3.2")
+
     def test_absent_unique_ambiguous_and_redaction(self):
         from usb_watch import snapshot
         with tempfile.TemporaryDirectory() as tmp:
