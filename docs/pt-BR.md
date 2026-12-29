@@ -26,9 +26,18 @@ root ficam bloqueados. Veja o [guia de operação](server.md).
 
 ```sh
 ssh operator@r8q-debian
+r8q-status --ssh
 r8q-status
 sudo -iu agent tmux attach-session -t hub
 ```
+
+No Termius, use o endereço `r8q-debian`, a porta `22`, o usuário
+`operator` e a chave que você gerou no próprio cliente. Com o Tailscale
+ativo, abra uma conexão nova. Antes de entrar no tmux, rode
+`r8q-status --ssh`. O campo `this_login` mostra a posição da chave na
+lista do servidor, a partir de 1. Se o valor for `null`, confira a chave
+selecionada e veja as [limitações do diagnóstico](server.md#check-the-key-behind-a-login).
+O comando omite os endereços e as impressões digitais.
 
 Para sair sem encerrar uma tarefa, pressione `Ctrl-b`, solte e
 pressione `d`. A sessão sobrevive ao fechamento do SSH. Depois de

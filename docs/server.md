@@ -93,6 +93,38 @@ The client confirmed the hostname and user. The server independently
 matched the SSH acceptance record to the client's key and tailnet
 address. The original workstation login remained usable.
 
+### Check the key behind a login
+
+In Termius, assign the new key to the saved host. Start a fresh
+connection with Tailscale active. Run the following commands in the
+initial `operator` shell, before switching accounts or attaching to tmux.
+
+```sh
+hostname && whoami
+r8q-status --ssh
+```
+
+The first command should print `r8q-debian` and `operator`. The second
+reports the number of keys found by `ssh-keygen`, which ones OpenSSH
+has accepted during this boot and which key matches the current
+connection. For example, with the workstation key first and another
+client's key second, a successful check from the new client can show
+
+```json
+{"key_count": 2, "seen_this_boot": [1, 2], "this_login": 2}
+```
+
+Positions start at 1 in the current `ssh-keygen -lf` listing of
+`authorized_keys`. They can change after editing the file. The
+[report](../tools/phone_status.py) matches the client address and port
+in [`SSH_CONNECTION`](https://man.openbsd.org/ssh.1#SSH_CONNECTION)
+against up to 4,096 recent acceptance records from Debian's
+`sshd-session`. It reports only numbers and omits fingerprints, key
+comments and network addresses. A missing or ambiguous match gives
+`this_login` a value of `null` and returns status 1. This can also
+happen after log rotation. Use a fresh login to check again. Keep the
+original management path open until the expected key works.
+
 ## Base system checks
 
 The minimal Debian filesystem had a dangling `/etc/default/locale`
@@ -124,6 +156,11 @@ Review signed Debian updates before installing. A security update on
 the phone upgraded 17 packages. The separate Samsung board kernel,
 firmware and manually staged ARM64 clients need their own review and
 recovery plan.
+
+`r8q-status` reports the presence of Debian's `/run/reboot-required`
+marker separately from service readiness. If `reboot_required` is true,
+save work, check for active sessions and plan a restart. The report
+itself never restarts the server.
 
 ## After a restart
 

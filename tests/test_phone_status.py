@@ -1,4 +1,6 @@
 """Only typed metrics and fixed check names may leave the native status report."""
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import stat
@@ -12,6 +14,61 @@ import phone_status as phone
 
 
 class PhoneStatusTest(unittest.TestCase):
+    def test_binary_diagnostic_does_not_hide_a_valid_line(self):
+        output = phone.run(sys.executable, "-c", r"import os; os.write(1, b'\xff\nok\n')")
+        self.assertEqual(output.splitlines()[-1], "ok")
+
+    def test_ssh_command_only_succeeds_for_an_identified_session(self):
+        fp = "SHA256:" + "a" * 43
+        peer = "192.0.2.8"
+        machine = SimpleNamespace(machine="aarch64", release="4.19-r8q-debian")
+        paths = {"/proc/cmdline": "r8q.target=G780GXXS3CVJ1", "/proc/1/comm": "systemd"}
+        responses = {
+            "ssh-keygen": f"256 {fp} private comment (ED25519)",
+            "journalctl": f"Accepted publickey for operator from {peer} port 39210 ssh2: ED25519 {fp}",
+        }
+        for port, expected in [(39210, 1), (49215, None)]:
+            env = {"SSH_CONNECTION": f"{peer} {port} 192.0.2.9 22"}
+            with patch.object(phone.os, "uname", return_value=machine), \
+                    patch.object(phone, "read", side_effect=paths.__getitem__), \
+                    patch.object(phone, "run", side_effect=lambda name, *_: responses[name]), \
+                    patch.object(sys, "argv", ["r8q-status", "--ssh"]), \
+                    patch.dict(phone.os.environ, env), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(phone.main(), 0 if expected else 1)
+            self.assertEqual(json.loads(output.getvalue()),
+                             {"key_count": 1, "seen_this_boot": [1], "this_login": expected})
+
+    def test_ssh_report_matches_client_and_port_without_printing_identifiers(self):
+        first, second, unused = ("SHA256:" + c * 43 for c in "ABC")
+        keys = "\n".join(f"256 {key} PRIVATE_CLIENT (ED25519)" for key in (first, second, unused))
+        peer = "2001:db8::1"
+        session = f"{peer} 50220 2001:db8::2 22"
+        log = (f"Accepted publickey for operator from {peer} port 50220 ssh2: ED25519 {second}\n"
+               f"Accepted publickey for operator from {peer} port 50221 ssh2: ED25519 {first}\n"
+               f"Failed publickey for operator from {peer} port 50220 ssh2: ED25519 {unused}")
+        with patch.object(phone, "run", side_effect=lambda command, *_: {
+                "ssh-keygen": keys, "journalctl": log}[command]), \
+                patch.dict(phone.os.environ, {"SSH_CONNECTION": session}):
+            self.assertEqual(phone.ssh_logins(), {
+                "key_count": 3, "seen_this_boot": [1, 2], "this_login": 2,
+            })
+
+    def test_ssh_never_guesses_a_key_for_an_ambiguous_login(self):
+        key = "SHA256:" + "A" * 43
+        row = f"256 {key} test (ED25519)"
+        log = f"Accepted publickey for operator from 192.0.2.1 port 55001 ssh2: ED25519 {key}"
+        other = log.replace(key, "SHA256:" + "B" * 43)
+        session = "192.0.2.1 55001 192.0.2.2 22"
+        for keys, records, conn in [(row + "\n" + row, log, session),
+                                    (row, log + "\n" + other, session),
+                                    (row, log, ""), (row, log, session.replace("55001", "55002")),
+                                    ("", log, session), (row, "", session)]:
+            with self.subTest(count=len(keys), records=len(records), connection=conn), \
+                    patch.object(phone, "run", side_effect=lambda name, *_: {
+                        "ssh-keygen": keys, "journalctl": records}[name]), \
+                    patch.dict(phone.os.environ, {"SSH_CONNECTION": conn}):
+                self.assertIsNone(phone.ssh_logins()["this_login"])
+
     def test_tunnel_requires_online_node_with_no_known_alerts(self):
         data = {"BackendState": "Running", "Self": {"Online": True}}
         self.assertTrue(phone.tunnel(data))
@@ -57,14 +114,19 @@ class PhoneStatusTest(unittest.TestCase):
 
         marker = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=33)
         with patch.object(phone, "run", side_effect=command), patch.object(phone, "read", read), \
-                patch.object(Path, "lstat", return_value=marker):
-            self.assertTrue(phone.inspect()["ready"])
+                patch.object(Path, "lstat", return_value=marker), \
+                patch.object(Path, "is_file", return_value=True) as requested:
+            healthy = phone.inspect()
+            self.assertTrue(healthy["ready"])
+            self.assertTrue(healthy["reboot_required"])
+            requested.return_value = False
             data["battery_pct"] = secret
             data["battery_uv"] = True
             tail["Health"] = [secret]
             marker.st_mode = stat.S_IFLNK | 0o777
             report = phone.inspect()
         self.assertFalse(report["ready"])
+        self.assertFalse(report["reboot_required"])
         self.assertFalse(report["checks"]["permanent_root_marker"])
         self.assertFalse(report["checks"]["sensors"])
         self.assertIsNone(report["charge"])
