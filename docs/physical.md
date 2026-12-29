@@ -102,3 +102,25 @@ metadata in the two regional images, PRISM and OPTICS, verified but the
 data hash trees failed verification on their sparse files. Leave them
 intact. An embedded key alone cannot prove vendor provenance. No change
 to verification policy or bootloader components was made.
+
+## Prepare the private wireless profile
+
+The [provisioner](../tools/provision_wifi.py) accepts a WPA2-Personal
+network name and passphrase at hidden prompts. Run it in a private
+terminal. It creates a single mode 0600 profile in a directory owned
+by the operator with mode 0700. It refuses terminal echo fallback,
+existing destinations and symlinks at the final directory or file.
+
+```sh
+umask 077
+mkdir -m 700 .local/phone-identity
+python3 tools/provision_wifi.py .local/phone-identity
+```
+
+An isolated caller can use `--stdin` with two newline-terminated lines
+from a private pipe. Never use command-line secrets, tracing or public
+build inputs. The generated file contains a reversible network name and
+a PSK that grants network access. Keep the entire file private, including
+after the handset is provisioned. Only transfer it to the identified
+device over an authenticated connection. Generating the profile does
+not exercise the radio, association, DHCP or reconnection.
