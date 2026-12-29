@@ -6,7 +6,9 @@ to this repository and ran the provisioning tests with an authenticated
 Codex session. Vercel, Supabase and AI Memory passed isolated client
 checks. The workstation still owns its existing schedulers and services.
 The comparison below records the earlier migration planning and lab
-baseline.
+baseline. A separate [physical ARM64 workload](native-workload.md)
+compiled TypeScript, stored the result with libSQL and retrieved it
+through Python and FastAPI on the phone.
 
 Re-run `python3 tools/host.py --projects /path/to/projects` privately. The tool
 looks at immediate Git folders, tests marker existence and reports counts,

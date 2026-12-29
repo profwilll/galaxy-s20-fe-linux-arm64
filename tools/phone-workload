@@ -1,0 +1,51 @@
+#!/bin/bash
+# From the workstation, send only checked archives and the two test sources.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $# == 1 && -f $1 && ! -L $1 && -O $1 && $(stat -c %a "$1") == 600 ]] ||
+    { echo 'Usage: tools/phone-workload path/to/private-ssh-config' >&2; exit 2; }
+ssh_args=(-F "$1" -T -o BatchMode=yes -o StrictHostKeyChecking=yes
+          -o ForwardAgent=no -o ClearAllForwardings=yes -o ControlMaster=no
+          -o ControlPath=none -o ConnectTimeout=15 operator@r8q-debian)
+mkdir -p .local/work
+stage=$(mktemp -d .local/work/workload.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+tools/builder python3 tools/native_packages.py --stage "/work/${stage##*/}/native"
+tools/builder python3 tools/native_packages.py --python --stage "/work/${stage##*/}/wheels"
+remote=$(cat <<'REMOTE'
+set -eu
+test "$(id -un)" = operator
+test "$(uname -m)" = aarch64
+case "$(uname -r)" in *-r8q-debian*) ;; *) exit 1;; esac
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+test -f /etc/r8q-id && test ! -L /etc/r8q-id || exit 1
+test "$(findmnt -n -o SOURCE /)" = /dev/sda36
+test "$(cat /sys/class/power_supply/battery/health)" = Good
+test "$(cat /sys/class/power_supply/battery/temp)" -lt 400
+exec sudo -n systemd-run --quiet --pipe --wait --collect \
+    -p Type=exec -p DynamicUser=yes -p PrivateNetwork=yes -p PrivateTmp=yes \
+    -p ProtectHome=yes -p PrivateDevices=yes -p ProtectSystem=strict \
+    -p ProtectKernelTunables=yes -p ProtectControlGroups=yes -p NoNewPrivileges=yes \
+    -p UMask=0077 -p CPUQuota=200% -p MemoryMax=2G -p TasksMax=160 -p RuntimeMaxSec=360 \
+    -p 'RestrictAddressFamilies=AF_UNIX AF_INET' \
+    -p 'InaccessiblePaths=-/etc/ssh -/etc/wpa_supplicant -/var/lib/tailscale -/root -/etc/r8q-operator.pub -/var/log -/sys/class/net -/sys/firmware -/run/dbus -/run/systemd/private -/run/tailscale -/run/wpa_supplicant' \
+    --setenv=HOME=/tmp --setenv=PATH=/usr/local/bin:/usr/bin:/bin --working-directory=/tmp \
+    /bin/sh -ec '
+        test "$(id -u)" -ge 61184
+        test ! -e /home/operator
+        test ! -e /home/agent
+        test "$(wc -l </proc/net/route)" = 1
+        grep -q "lo:" /proc/net/dev
+        if grep -Eq "(wlan0|tailscale0):" /proc/net/dev; then exit 1; fi
+        mkdir workload
+        cd workload
+        tar -xf - --no-same-owner --no-same-permissions
+        exec python3 -I phone_packages.py
+    '
+REMOTE
+)
+# Only the fixed, single-quoted script above is passed for remote evaluation.
+# shellcheck disable=SC2029
+tar -cf - -C "$stage" native wheels -C "$PWD/tests" phone_packages.py phone_packages.cjs |
+    ssh "${ssh_args[@]}" "$remote"
