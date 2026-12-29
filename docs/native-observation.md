@@ -5,6 +5,48 @@ Use this test after the [first physical boots](physical-boot.md) and
 The phone's own health timer can keep working during a network outage,
 so the two measurements answer different questions.
 
+## One hour on the installed SM-G780G/DS
+
+On 2026-12-29 the workstation opened 61 fresh OpenSSH connections over
+Tailscale to the phone on [Debian boot 8](physical-boot.md#unattended-server).
+All 61 completed the probe. The phone retained the same boot ID, the
+radio service reported zero restarts each time and the tunnel had no
+health alerts at the final check. The handset used Wi-Fi with USB power.
+The [battery-only test](physical-boot.md#unattended-server) was a separate
+experiment on boot 5.
+
+| Observation | New SSH connections | Handset health timer |
+| --- | ---: | ---: |
+| Samples | 61 | 58 |
+| First and last kernel uptime (s) | 67–3,667 | 75–3,665 |
+| Longest interval between samples (s) | 60.000 | 65 |
+| Online CPUs | 8 | 8 |
+| Available memory (KiB) | 6,085,196–6,201,056 | 6,021,920–6,204,288 |
+| Highest CPU/SoC reading per sample (°C) | 38.4–48.4 | 41.5–52.3 |
+| Battery temperature (°C) | 36.7–38.3 | 36.7–38.3 |
+| Battery voltage (V) | 4.320–4.324 | 4.319–4.324 |
+
+The workstation scheduled probes over 3,600.000 seconds. The phone
+timer runs independently at approximately one-minute intervals. Its
+column includes journal samples in the same kernel uptime window.
+Those two streams miss different peaks. A separate reading at 841
+seconds of uptime, after package updates, reached 53.9 °C. None of
+these figures bounds the temperature between samples.
+
+The battery began full and reported 100% and `Not charging` throughout
+the SSH survey. The 80% ceiling was still set at the end. This did not
+test the start of recharging or the duration of battery-only operation.
+The hour included [two development builds](native-workload.md), Debian
+package updates and the idle-state experiment below. It was not a
+controlled heat or power benchmark.
+
+The first survey used a private script and pinned SSH configuration.
+The public observer adds explicit CVJ1 and root checks and takes its
+baseline from the first complete reply. On this run the baseline was
+also checked against the boot ID recorded immediately after restart.
+The report command processed the original 61 records. A separate live
+run of the published collector completed two checks 60 seconds apart.
+
 ## Repeat a bounded test
 
 Use a trusted workstation with Python 3 and OpenSSH. Configure the
