@@ -1,0 +1,18 @@
+#!/bin/sh
+# Optional one-boot Debian trial. Stage the original init symlink and
+# candidate marker beside their destinations on the mounted phone first.
+# The ramdisk rejects a symlink at /etc/r8q-id on the next boot.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [ "$$" -eq 1 ] &&
+    [ "$(readlink /usr/sbin/init)" = ../local/libexec/r8q-trial ] &&
+    [ "$(readlink /usr/sbin/.r8q-original-init)" = ../lib/systemd/systemd ] &&
+    [ "$(readlink /etc/.r8q-trial-link)" = .r8q-trial-id ] &&
+    [ -f /etc/.r8q-trial-id ] && [ ! -L /etc/.r8q-trial-id ] &&
+    cmp -s /etc/.r8q-trial-id /etc/r8q-id &&
+    grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline; then
+    mv -Tf /etc/.r8q-trial-link /etc/r8q-id &&
+        mv -Tf /usr/sbin/.r8q-original-init /usr/sbin/init &&
+        sync
+fi
+[ "$$" -eq 1 ] || exit 1
+exec /usr/lib/systemd/systemd "$@"

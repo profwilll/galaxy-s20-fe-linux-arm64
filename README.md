@@ -5,11 +5,12 @@ A headless Linux bring-up project for the **Samsung Galaxy S20 FE SM-G780G/DS**
 Debian development host with OpenSSH, Tailscale, bounded background jobs
 and command-line AI clients.
 
-**No validated phone installer exists. Do not flash the build artifacts.**
-The upstream kernel runs on QEMU virt. The physical handset completed a
-[Samsung bootloader unlock and reset](docs/recovery.md#distinguish-permission-from-an-actual-unlock)
-on its original Android 12 firmware. A [physical Download Mode read](docs/physical.md)
-matched all 87 partition entries in the original CSC. A shared `r8q` codename does not establish model compatibility.
+**[Debian 13 booted natively on one SM-G780G/DS](docs/physical-boot.md).**
+The phone used its original CVJ1 bootloader and DTBs, Linux 4.19.325
+with Samsung board drivers, and systemd on internal UFS. The separate
+6.18.70 builds target the lab. **Do not flash the lab artifacts.**
+There is no universal installer. A shared `r8q` codename does not establish
+model compatibility. Read the [recovery limitations](docs/recovery.md).
 
 [Português](docs/pt-BR.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
 [Recovery](docs/recovery.md) · [Contributing](CONTRIBUTING.md)
@@ -21,7 +22,7 @@ matched all 87 partition entries in the original CSC. A shared `r8q` codename do
 | Physical SM-G780G/DS, stock Android | [Hardware inventory](docs/hardware.md), a one-hour observation, Wi-Fi checks, a temporary Node → Python/SQLite → Git workload and [two returns to Android](docs/validation.md#physical-mode-rehearsal-and-two-returns-to-android) after entering Recovery and Download Mode. |
 | Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a diagnostic initramfs. [Downstream comparison](docs/research/lineage-dt.md) of reserved RAM, WLAN, power and thermal wiring. |
 | ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, supervised offline Codex, checkpoints, warm and cold starts. Separate tests exercise USB serial, SSH over USB, simulated Wi-Fi loss and two Tailscale peers using a local test controller. |
-| Native SM-G780G/DS | Experimental board description. Boot chain, power, thermal control, Wi-Fi, real UFS, physical USB gadget and long-term stability are open. |
+| Native SM-G780G/DS | [USB rescue and Debian](docs/physical-boot.md), authenticated SSH over ACM, readback and expansion of the root filesystem, systemd, terminal, telemetry and ARM64 clients. Follow the [Wi-Fi bring-up](docs/native-debian.md#radio-bring-up) for remaining work. |
 
 The longest [ARM64 VM trial](docs/validation.md#extended-supervised-agent-runs)
 completed 219 supervised Codex tasks in 16 hours with a scripted local

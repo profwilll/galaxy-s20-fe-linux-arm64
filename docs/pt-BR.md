@@ -2,7 +2,8 @@
 
 O alvo é o **SM-G780G/DS**, com Snapdragon 865, codinome `r8q` e produto
 `r8qxx`. O proprietário confirmou a identificação da unidade ensaiada.
-O kernel nativo ainda precisa de validação física. **Não grave no Galaxy os
+O [Debian 13.8 iniciou no aparelho](physical-boot.md), com systemd e raiz
+ext4 na UFS interna. **Não grave no Galaxy os
 arquivos gerados pelo laboratório.** O modelo de 5G e o S20 FE com Exynos
 ficam fora do escopo.
 
@@ -14,6 +15,16 @@ administrativo e deve ficar fora do Git. A conta dos agentes é separada.
 
 ## O que já foi verificado
 
+- O kernel 4.19.325 com os drivers da placa iniciou primeiro um ambiente
+  de resgate na RAM. A sessão SSH autenticada por USB confirmou oito CPUs,
+  86 zonas térmicas e a geometria da UFS. A leitura de BOOT e VBMETA
+  coincidiu com a compilação local. RECOVERY e DTBO mantiveram os hashes
+  originais. O aparelho usou os quatro DTBs originais e a sobreposição 3.
+- O Debian substituiu os dados Android em USERDATA. Foram lidos e
+  conferidos os 5 GiB escritos antes da primeira montagem. Após o boot
+  do Debian, a expansão online deixou o sistema de arquivos com 223 GiB.
+  O telefone voltou a iniciar sem botões e manteve a chave do SSH.
+  A conta dos agentes executou Node.js e a CLI do Codex.
 - No Galaxy com Android 12 original, o ADB identificou a placa, o firmware,
   o armazenamento e os recursos disponíveis. A coleta de uma hora teve 61
   amostras válidas. Dez pings ao notebook voltaram pela rede Wi-Fi local.
@@ -191,18 +202,19 @@ transfere temporariamente o verificador de memória. `make runtime-test` e
 pasta própria, e exigem 2 GiB livres. Consulte [as condições de uso](build.md).
 Nunca publique relatórios brutos, firmware, chaves ou dados da rede.
 
-## Por que o Android continua instalado
+## Limites da instalação física
 
-A árvore Linux inclui uma descrição da família r8q e partes do suporte a UFS
-e USB. A alimentação do Wi-Fi, o carregamento e a supervisão térmica ainda
-não foram comprovados nesta placa. O [porte comunitário de referência](https://github.com/sitsirK/r8q-arch)
+O Linux inicia o Debian diretamente. A experiência preservou o bootloader,
+o recovery, a partição SUPER e os dados de calibração. Consulte o
+[diagnóstico do rádio](native-debian.md#radio-bring-up). O carregamento
+e a supervisão térmica precisam de acompanhamento prolongado.
+O [porte comunitário de referência](https://github.com/sitsirK/r8q-arch)
 foi preparado para a família 5G e altera partições. O caminho da
 [LineageOS para a variante LTE](https://wiki.lineageos.org/devices/r8q/install/variant1/)
-exige firmware Android 13. A unidade testada utiliza Android 12. Uma atualização
+exige firmware Android 13. A unidade testada manteve a base CVJ1 do Android 12. Uma atualização
 pode elevar a revisão mínima permitida para restauração.
 
-A prioridade é validar o Linux nativo e aproveitar o código Samsung como
-referência. Veja as [decisões de arquitetura](architecture.md). Antes de
+Veja as [decisões de arquitetura](architecture.md). Antes de
 alterar o aparelho, leia a [pesquisa técnica](research/kernel.md)
 e o [roteiro de recuperação](recovery.md). Será necessário confirmar que
 existe um conjunto de restauração assinado compatível, uma via de recuperação

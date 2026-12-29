@@ -132,3 +132,6 @@ not exercise the radio, association, DHCP or reconnection.
 The [private build](native-build.md) targets this firmware and board
 revision. The [serial console](native-usb.md) is the first test channel,
 independent of networking and the target root filesystem.
+The [subsequent physical boots](physical-boot.md) verified the signed
+pair by readback, measured the unknown USERDATA extent on Linux and
+started Debian on the phone itself.

@@ -19,21 +19,27 @@ flowchart LR
     W --> A[USB and stock Android observations]
     D --> C[Offline comparison with board evidence]
     A --> C
-    C -. review required .-> H[Future supervised diskless boot]
+    C --> H[CVJ1 downstream kernel and stock DTBs]
+    H --> T[USB rescue on the handset]
+    T --> F[Native Debian on UFS]
+    R --> F
 ```
 
-### 1. Start with the upstream kernel
+### 1. Separate the upstream lab and the running handset
+
+The [merged CVJ1 tree](physical.md) exposed differences in reserved
+memory. The [physical boot](physical-boot.md) therefore used the
+downstream board drivers and unmodified Samsung DTB set. The upstream
+kernel remains the longer-term porting target. Review the downstream
+kernel's age before exposing services.
 
 Use the pinned [Linux build](build.md) for the ARM64 server and virtual
 tests. It has a board description, UFS and USB support for the family and
 can supply the namespaces, cgroups and TUN required by the profile.
 The [observed stock kernel](hardware.md) omits several of those features.
-It currently supplies working power management and Wi-Fi under Android.
+It supplied working power management and Wi-Fi under Android.
 Keep its downstream implementation as the reference for board wiring,
-charger policy and firmware dependencies. Reconsider a maintained
-downstream build if testing establishes a concrete reliability advantage
-and userspace requirements can be met. Reassess the age of that kernel and
-the vendor services it depends on.
+charger policy and firmware dependencies.
 
 ### 2. Separate hardware identification from boot packaging
 

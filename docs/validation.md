@@ -820,8 +820,9 @@ and concurrent work affect these measurements.
 
 ## What is still unproven
 
-There has been no native phone boot, hardware charger or thermal-control
-validation, UFS write test under mainline, persistent native Wi-Fi, physical
-reset under mainline, production tailnet enrollment or unattended phone workload. Treat the
+The [physical boots](physical-boot.md) established native Debian on UFS,
+USB recovery and SSH with a downstream kernel. The upstream kernel still
+needs physical UFS, boot and reset testing. Long-term charge and thermal
+control, remote provider access and unattended operation remain open. Treat the
 [stock recovery requirements](recovery.md) as open. The [original release checks](physical.md)
 found conditions that block automatic restore.
