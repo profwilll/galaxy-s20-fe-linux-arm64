@@ -4,7 +4,9 @@ The [native installation](server.md) now runs the ARM64 development
 clients. On 2026-12-29 the physical handset published a tested change
 to this repository and ran the provisioning tests with an authenticated
 Codex session. Vercel, Supabase and AI Memory passed isolated client
-checks. The workstation still owns its existing schedulers and services.
+checks. The phone also completed a separate
+[Vercel login and identity check](server.md#optional-provider-logins-on-the-phone).
+The workstation still owns its existing schedulers and services.
 The comparison below records the earlier migration planning and lab
 baseline. A separate [physical ARM64 workload](native-workload.md)
 compiled TypeScript, stored the result with libSQL and retrieved it
@@ -113,7 +115,8 @@ cross-compilation, recovery and heavy integration tests.
    Confirm command execution, network policy and sandbox behavior. Grant
    provider access separately. Keep secrets in protected, per-service
    credentials outside the source tree.
-4. Restore one workload into an isolated directory, verify checkpoints and
+4. Restore one workload into an isolated directory,
+   [verify checkpoints](native-checkpoint.md) and
    compare outputs. Confirm the original remains the only active scheduler
    until an approved switchover. Roll back by stopping the guest instance.
 5. Rotate any credential that may have appeared in a log. Check lease

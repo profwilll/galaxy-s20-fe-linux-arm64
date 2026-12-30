@@ -46,6 +46,13 @@ trabalho e os pontos de retomada antes de reiniciar. A raiz não
 tem criptografia e o bootloader está desbloqueado. Mantenha controle
 físico do aparelho e limite os privilégios das contas.
 
+Para autenticar as ferramentas, use a conta `agent` e siga o
+[procedimento de login](server.md#optional-provider-logins-on-the-phone).
+O aparelho tem sessões próprias do GitHub, do Codex e da Vercel.
+Guarde os códigos de confirmação e os tokens fora de conversas e
+repositórios. O campo `reboot_required` do `r8q-status` indica quando
+o Debian sinalizou uma reinicialização pendente.
+
 ## O que já foi verificado
 
 - O kernel 4.19.325 com os drivers da placa iniciou primeiro um ambiente
@@ -60,6 +67,17 @@ físico do aparelho e limite os privilégios das contas.
   A conta dos agentes executou Node.js, Python e Git. O próprio
   aparelho criou e publicou [uma alteração testada](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/994c267981eae1ac2f14006f5f61f047fcfaa4c7).
   Uma sessão autenticada do Codex executou os quatro testes dessa mudança.
+- Em outra janela do tmux, uma conexão SSH iniciou o processo e a
+  conexão seguinte liberou os testes. No [commit testado](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/edaca550790aa28edf1d5cf1fd5eb36ba7b4e680),
+  212 testes passaram no aparelho e dois exigiram ferramentas do ambiente
+  de compilação. Nesse ambiente, os 214 passaram. Os oito testes do
+  diagnóstico também passaram no sandbox de leitura do Codex no S20 FE.
+- Durante [uma hora de observação](native-observation.md), as 61 conexões
+  SSH pelo Tailscale funcionaram sem reiniciar o serviço de Wi-Fi.
+  Depois, o S20 reiniciou pelo Debian e recuperou a rede, a sessão
+  vazia do tmux e os logins já autorizados. O [teste de retomada](native-checkpoint.md)
+  confirmou o mesmo commit Git e concluiu a tarefa em SQLite uma
+  única vez.
 - O rádio QCA6390 precisou de um servidor de nomes QRTR, uma segunda
   assinatura de notificações WLFW e da separação entre a tradução de
   endereços de memória e a aceleração de pacotes IPA. A tentativa de

@@ -194,8 +194,22 @@ Inside tmux use `Ctrl-b` followed by `d` to detach. A test window ran
 the four wireless provisioning tests inside the Codex sandbox after
 the SSH session closed. A fresh login confirmed the expected cgroup
 and test output. A reboot starts a new empty session. Save work and
-checkpoint jobs before restarting. No agent loop, production scheduler
-or cloud synchronization is enabled by this service.
+[checkpoint jobs](native-checkpoint.md) before restarting.
+This service leaves agent loops, production schedules and cloud sync
+disabled.
+
+At [`edaca55`](https://github.com/profwilll/galaxy-s20-fe-linux-arm64/commit/edaca550790aa28edf1d5cf1fd5eb36ba7b4e680),
+one SSH connection started a test window under `r8q-terminal.service`
+and then closed. A second connection released the window with
+`tmux wait-for -S` and disconnected. A subsequent login collected the
+results. The phone ran the suite in 15.878 seconds with 212 passes
+and two skips for device-tree checks that require the builder. All
+214 passed in the builder. The following command in the checkout also
+passed all eight status tests on the phone, with no live model request.
+
+```sh
+codex sandbox -c 'sandbox_mode="read-only"' -- python3 -B -m unittest discover -s tests -p test_phone_status.py -v
+```
 
 For the native development trial the account cloned this public
 repository and ran a real edit, test, commit and push over Wi-Fi.
@@ -271,3 +285,45 @@ content using a temporary loopback server with its watcher disabled.
 The test stopped that server. No application was linked or deployed
 and no database migration was applied. TLS connectivity and these
 local checks alone cannot establish access to a provider account.
+
+## Optional provider logins on the phone
+
+Decide which accounts belong on this handset before signing in.
+The operator has administrative access and the filesystem is
+unencrypted. Use an interactive SSH session with a verified host key.
+Start a private shell as the development account, outside any checkout.
+
+```sh
+sudo -iu agent
+cd "$HOME"
+umask 077
+```
+
+Run the commands for each intended provider separately. For
+[Vercel](https://vercel.com/docs/cli/login), check the device code
+on the verification page and approve the session in a trusted browser.
+Use a fresh [identity check](https://vercel.com/docs/cli/whoami) to
+verify that the client can reach the account.
+
+```sh
+vercel login
+vercel whoami --non-interactive
+```
+
+For [Supabase](https://supabase.com/docs/reference/cli/supabase-login),
+open the CLI link in a trusted browser. Type any verification code
+directly into the waiting SSH terminal. The CLI can save an access
+token in the account's home directory when no keyring is available.
+Keep the login link, codes, tokens and account output private.
+
+```sh
+supabase login --no-browser --name r8q-debian
+supabase whoami
+```
+
+On the SM-G780G/DS, Vercel CLI 69.7.0 completed device authorization
+and a separate SSH session returned the account name. The same check
+passed after the [maintenance restart](native-observation.md#after-the-measurement).
+The credential file had mode 0600 inside a directory with mode 0700.
+These account checks do not require project linking, downloads of
+environment variables, deployments or database writes.
