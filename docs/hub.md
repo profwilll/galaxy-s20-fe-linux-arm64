@@ -1,5 +1,32 @@
 # Migrating a development hub
 
+## Current handset
+
+The [project hub and touch console](console.md) share a tmux server with
+interactive SSH. The physical SM-G780G/DS holds 14 local Git checkouts
+on UFS, including this repository. A private comparison verified the
+branch, commit, expected upstream and clean working tree of each copy.
+One checkout required a private Git bundle to carry a local commit.
+Uncommitted workstation edits and local application environments stayed
+on the source. There is no automatic two-way synchronization.
+
+Six Node projects received fresh ARM64 installs from their lockfiles,
+with lifecycle scripts disabled. Two Python projects use separate virtual
+environments. Dependency checks and selected offline tests ran on the
+phone. Native components included SWC, esbuild, sharp, libSQL, a solver,
+PDF processing and OCR. A LaTeX build produced a 20-page document in
+temporary storage. These checks do not cover every application integration,
+Android builds, desktop capture or access to production data.
+
+For another installation, authenticate Git on the target and clone
+reviewed repositories into `~/work` as `agent`. Check each branch and commit
+against the intended source. Inspect each lockfile and build backend before
+installing dependencies. Never use an unrestricted home-directory copy
+to transfer development credentials. Leave scheduled jobs on a single
+host until their state and recovery procedure have been validated.
+
+## Earlier milestones and migration planning
+
 The [native installation](server.md) now runs the ARM64 development
 clients. On 2026-12-29 the physical handset published a tested change
 to this repository and ran the provisioning tests with an authenticated
@@ -61,7 +88,7 @@ optional and 16 entries declared install scripts. No root manifest excluded
 the target. The two declared root Node version ranges allowed the lab
 version on manual review. Both Python manifests allowed Python 3.13 and
 listed 16 direct dependencies in total. These are aggregate observations.
-No application was installed or signed into a service.
+This initial inventory did not install applications or sign in to services.
 
 The [native package tests](lab.md#test-native-development-packages-offline)
 cover specific prebuilt artifacts. Before moving a project, match its

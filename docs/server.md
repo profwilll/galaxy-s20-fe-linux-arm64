@@ -88,16 +88,20 @@ For a phone client use host `r8q-debian`, TCP port 22, account
 confirming the first connection. Password login, root login and
 SSH agent forwarding are disabled.
 
-A Windows client connected with its own Ed25519 key over the tailnet.
-The client confirmed the hostname and user. The server independently
-matched the SSH acceptance record to the client's key and tailnet
-address. The original workstation login remained usable.
+A Windows client and a second phone running Termius each connected with
+their own Ed25519 key over the tailnet. The clients confirmed the
+hostname and user. The server independently matched the SSH acceptance
+records to the corresponding keys and addresses. The original workstation
+login remained usable. Termius also opened the [project menu](console.md)
+directly on the S20. Daily use requires neither a workstation relay nor
+Android debugging.
 
 ### Check the key behind a login
 
 In Termius, assign the new key to the saved host. Start a fresh
-connection with Tailscale active. Run the following commands in the
-initial `operator` shell, before switching accounts or attaching to tmux.
+connection with Tailscale active. If the project menu appears, type
+`0` and press Enter. Run the following commands in the initial `operator`
+shell, before switching accounts or attaching to tmux.
 
 ```sh
 hostname && whoami
@@ -182,9 +186,16 @@ for continuous service. See [CPU, charge and temperature](native-debian.md#power
 
 ## Development session
 
+The optional [project hub and local terminal](console.md) provide the
+same project sessions over SSH and on the touchscreen. Run `hub` to
+reopen the project menu or `hub list` to inspect the available checkouts.
+Each project and tool has its own session. A session remains attached
+to its running process when a client disconnects.
+
 The dedicated unprivileged account runs a [tmux service](../config/phone/r8q-terminal.service)
 under a three-CPU quota, 2 GiB memory high watermark, 3 GiB memory
-limit and 256 tasks. Attach from an interactive SSH terminal.
+limit and 256 tasks. To open its original general-purpose shell, leave
+the project menu and run the following command.
 
 ```sh
 sudo -iu agent tmux attach-session -t hub
@@ -310,16 +321,21 @@ vercel login
 vercel whoami --non-interactive
 ```
 
-For [Supabase](https://supabase.com/docs/reference/cli/supabase-login),
-open the CLI link in a trusted browser. Type any verification code
-directly into the waiting SSH terminal. The CLI can save an access
-token in the account's home directory when no keyring is available.
-Keep the login link, codes, tokens and account output private.
+For [Supabase](https://supabase.com/docs/reference/cli/supabase-login)
+with the hub installed, use the [separate login directories](console.md#supabase-accounts).
+Open the fresh CLI link in a trusted browser, verify the intended
+account and type any verification code directly into the waiting SSH
+terminal. Keep the login link, codes, tokens and account output private.
 
 ```sh
-supabase login --no-browser --name r8q-debian
-supabase whoami
+hub supabase 1
+sb1 whoami
 ```
+
+On the handset two independent CLI logins persisted across fresh
+processes. Identity and project listing succeeded separately for each.
+These checks cover account access. Application API availability,
+quotas and database permissions need independent checks.
 
 On the SM-G780G/DS, Vercel CLI 69.7.0 completed device authorization
 and a separate SSH session returned the account name. The same check

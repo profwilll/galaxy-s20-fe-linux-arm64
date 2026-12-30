@@ -1,9 +1,11 @@
 # Galaxy S20 FE Linux ARM64
 
-A headless Linux bring-up project for the **Samsung Galaxy S20 FE SM-G780G/DS**
+A native Linux development server for the **Samsung Galaxy S20 FE SM-G780G/DS**
 (LTE, Snapdragon 865, SM8250, `r8qxx`). One handset runs a small Debian
-development server with OpenSSH, Tailscale, a resource-limited tmux
-session and ARM64 command-line clients.
+system with OpenSSH, Tailscale, resource-limited tmux sessions and ARM64
+command-line clients. Use the [project hub](docs/console.md) from SSH
+or tap the phone's screen, unlock it and open a terminal. The server
+keeps running with the display off.
 
 **[Debian 13 runs natively over Wi-Fi](docs/physical-boot.md#unattended-server).**
 The phone uses its original CVJ1 bootloader and DTBs, Linux 4.19.325
@@ -14,7 +16,7 @@ The separate 6.18.70 builds target the lab. **Do not flash the lab artifacts.**
 There is no universal installer. A shared `r8q` codename does not establish
 model compatibility. Read the [recovery limitations](docs/recovery.md).
 
-[Português](docs/pt-BR.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
+[Português](docs/pt-BR.md#uso-do-servidor) · [Touch and SSH](docs/console.md) · [Architecture](docs/architecture.md) · [Validation](docs/validation.md) ·
 [Recovery](docs/recovery.md) · [Contributing](CONTRIBUTING.md)
 
 ## What works today
@@ -25,6 +27,7 @@ model compatibility. Read the [recovery limitations](docs/recovery.md).
 | Linux x86-64 workstation | [Cross-build](docs/build.md) of Linux 6.18.70, two DTBs, a static health utility and a diagnostic initramfs. [Downstream comparison](docs/research/lineage-dt.md) of reserved RAM, WLAN, power and thermal wiring. |
 | ARM64 QEMU virt | [Diskless boot and crash capture](docs/diagnostics.md) using the project kernel. [Debian lab](docs/lab.md) with SSH, supervised offline Codex, checkpoints, warm and cold starts. Separate tests exercise USB serial, SSH over USB, simulated Wi-Fi loss and two Tailscale peers using a local test controller. |
 | Native SM-G780G/DS | [USB rescue and Debian](docs/physical-boot.md), a 223 GiB ext4 root, [Wi-Fi recovery](docs/native-debian.md#radio-bring-up), key-only OpenSSH over LAN and Tailscale, reboot without buttons, [temperature and charge monitoring](docs/native-debian.md#power-and-temperature), GitHub and Codex. |
+| On-device terminal | [1080 × 2400 DSI display, touchscreen and PIN lock](docs/console.md), a software keyboard and a shared menu for local Git checkouts. A second phone connected directly through Termius over Tailscale. |
 
 The longest [ARM64 VM trial](docs/validation.md#extended-supervised-agent-runs)
 completed 219 supervised Codex tasks in 16 hours with a scripted local
@@ -115,7 +118,7 @@ hardware boot. Never post full reports or console logs in issues.
 | Directory | Purpose |
 | --- | --- |
 | [kernel](kernel) | Pinned sources, configuration fragment, board derivative and diagnostic init |
-| [src](src) | Portable single-sample telemetry and bounded memory test |
+| [src](src) | Portable telemetry, bounded memory test and [optional local console](src/console) |
 | [config](config) | Candidate OpenSSH, networkd and systemd configuration |
 | [buildenv](buildenv) and [tools](tools) | Cross compiler, probes, image preparation and artifact inspection |
 | [lab](lab) and [tests](tests) | Virtual-only fixtures, package locks and behavioral tests |

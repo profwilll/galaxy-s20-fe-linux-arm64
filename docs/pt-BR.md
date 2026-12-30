@@ -17,6 +17,40 @@ administrativo e deve ficar fora do Git. A conta dos agentes é separada.
 
 ## Uso do servidor
 
+**No celular com Termius**, ligue o Tailscale e abra o host salvo
+do S20 FE. Com o [hub instalado](console.md), uma nova conexão
+interativa já mostra **Projetos**. Se estiver no prompt do S20,
+digite `hub`. Escolha o número do projeto, pressione Enter e escolha
+a ferramenta. **Terminal** abre a pasta do projeto como `agent`.
+O ponto colorido identifica uma sessão que você pode retomar.
+
+**Na tela do S20**, toque uma vez para acordar, digite o PIN de seis
+dígitos e escolha um projeto. Use **Próxima** para ver a outra página.
+No terminal, você pode ocultar o teclado, alternar entre 60 e 80 colunas
+e consultar o histórico. **Voltar** mantém a sessão aberta. O cadeado
+apaga a tela e bloqueia o acesso local. Após três minutos sem toque,
+o bloqueio é automático. Para criar ou trocar o PIN, escolha `p` no
+menu inicial do Termius ou execute `hub pin` no prompt do S20.
+
+| O que fazer | Como acessar |
+| --- | --- |
+| Retomar a mesma sessão nos dois dispositivos | Abra o mesmo projeto e escolha a mesma ferramenta. |
+| Voltar ao menu do Termius sem encerrar o processo | Pressione `Ctrl-b`, solte e pressione `d`. |
+| Voltar ao prompt administrativo | Pressione `0` e Enter até sair do menu. |
+| Listar os repositórios na memória do S20 | Rode `hub list` no S20. |
+| Abrir o S20 pelo notebook | Com o [atalho opcional](console.md#workstation-shortcut), execute `s20`. |
+| Entrar em uma conta Supabase | No menu inicial, escolha `s` e depois `1` ou `2`. Confirme no navegador e digite o código somente no terminal. |
+| Definir a conta para um projeto | Dentro do menu do projeto, escolha `s` ou use `hub conta PROJETO 2` no prompt. A escolha vale para novas sessões. |
+| Conferir cada conta sem alterar a preferência | No terminal do projeto, use `sb1 whoami` ou `sb2 whoami`. |
+
+Se a sessão já estava aberta, digite `exit` no Bash quando puder encerrar
+o trabalho e abra **Terminal** de novo para usar a nova conta. Os comandos
+`sb1` e `sb2` também permitem escolher a conta em uma única chamada.
+Os projetos sem preferência usam a primeira conta por padrão. A seleção
+é local e não vincula bancos nem altera as variáveis do aplicativo.
+
+### Primeira conexão e diagnóstico
+
 Na primeira conexão, confira a impressão digital da chave do servidor
 por um canal independente. Gere uma chave Ed25519 em cada cliente e
 cadastre somente a parte pública. Com o Tailscale ligado, o nome do
@@ -24,23 +58,22 @@ servidor no MagicDNS é `r8q-debian`. O usuário SSH é `operator`. Essa
 conta tem acesso administrativo via sudo. A senha e o login remoto de
 root ficam bloqueados. Veja o [guia de operação](server.md).
 
-```sh
-ssh operator@r8q-debian
-r8q-status --ssh
-r8q-status
-sudo -iu agent tmux attach-session -t hub
-```
-
 No Termius, use o endereço `r8q-debian`, a porta `22`, o usuário
 `operator` e a chave que você gerou no próprio cliente. Com o Tailscale
-ativo, abra uma conexão nova. Antes de entrar no tmux, rode
+ativo, abra uma conexão nova. Saia do menu com `0` e rode
 `r8q-status --ssh`. O campo `this_login` mostra a posição da chave na
 lista do servidor, a partir de 1. Se o valor for `null`, confira a chave
 selecionada e veja as [limitações do diagnóstico](server.md#check-the-key-behind-a-login).
 O comando omite os endereços e as impressões digitais.
 
-Para sair sem encerrar uma tarefa, pressione `Ctrl-b`, solte e
-pressione `d`. A sessão sobrevive ao fechamento do SSH. Depois de
+No notebook, um comando remoto também funciona com o menu instalado.
+
+```sh
+ssh operator@r8q-debian 'r8q-status --ssh'
+ssh operator@r8q-debian 'r8q-status'
+```
+
+As sessões sobrevivem ao fechamento do SSH. Depois de
 reiniciar o aparelho, o systemd cria uma sessão vazia. Salve o
 trabalho e os pontos de retomada antes de reiniciar. A raiz não
 tem criptografia e o bootloader está desbloqueado. Mantenha controle
@@ -48,12 +81,18 @@ físico do aparelho e limite os privilégios das contas.
 
 Para autenticar as ferramentas, use a conta `agent` e siga o
 [procedimento de login](server.md#optional-provider-logins-on-the-phone).
-O aparelho tem sessões próprias do GitHub, do Codex e da Vercel.
+O aparelho tem sessões próprias do GitHub, do Codex, da Vercel e de
+duas contas do Supabase.
 Guarde os códigos de confirmação e os tokens fora de conversas e
 repositórios. O campo `reboot_required` do `r8q-status` indica quando
 o Debian sinalizou uma reinicialização pendente.
 
 ## O que já foi verificado
+
+- Na unidade física, o painel DSI exibiu a tela de bloqueio e o toque
+  permitiu abrir os projetos. O Termius em outro celular acessou o
+  S20 diretamente pela rede privada. O [registro do teste](console.md#native-verification)
+  separa as verificações no aparelho dos testes com entrada simulada.
 
 - O kernel 4.19.325 com os drivers da placa iniciou primeiro um ambiente
   de resgate na RAM. A sessão SSH autenticada por USB confirmou oito CPUs,
