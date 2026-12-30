@@ -1,0 +1,13 @@
+#!/bin/sh
+# Keep administration in the SSH shell and release every application as agent.
+set -eu
+case "$(id -un)" in
+    operator) cd / && exec sudo -n -H -u agent -- /usr/local/bin/hub "$@" ;;
+    agent) ;;
+    *) echo 'Use o terminal de operator ou agent.' >&2; exit 1 ;;
+esac
+umask 077
+export HOME=/home/agent USER=agent LOGNAME=agent LANG=C.UTF-8
+export PATH=/usr/local/bin:/usr/bin:/bin
+cd "$HOME"
+exec /usr/bin/python3 -I /usr/local/lib/r8q/hub.py "$@"

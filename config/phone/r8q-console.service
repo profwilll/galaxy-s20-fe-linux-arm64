@@ -1,0 +1,37 @@
+[Unit]
+Description=Local development terminal on the r8q DSI panel
+ConditionKernelCommandLine=r8q.target=G780GXXS3CVJ1
+ConditionPathExists=/etc/r8q-id
+Requires=r8q-users.service
+Wants=r8q-terminal.service systemd-logind.service
+After=r8q-users.service r8q-terminal.service systemd-logind.service systemd-udevd.service
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/systemd-inhibit --what=handle-power-key --who=r8q-console --why=Screen-lock /usr/bin/python3 -I -B /usr/local/lib/r8q/console.py
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=8
+UMask=0077
+LimitCORE=0
+TasksMax=24
+MemoryMax=384M
+CPUQuota=150%
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/sys/class/backlight/panel0-backlight/brightness
+DevicePolicy=closed
+DeviceAllow=/dev/dri/card0 rw
+DeviceAllow=char-input r
+DeviceAllow=char-pts rw
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

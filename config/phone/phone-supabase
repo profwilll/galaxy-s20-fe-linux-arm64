@@ -1,0 +1,13 @@
+#!/bin/sh
+# Explicit per-command account selection, independent of an open tmux shell.
+set -eu
+[ "$(id -un)" = agent ] || exit 1
+umask 077
+case "${0##*/}" in
+    sb1) SUPABASE_HOME="$HOME/.supabase" ;;
+    sb2) SUPABASE_HOME="$HOME/.supabase-2" ;;
+    *) exit 2 ;;
+esac
+unset SUPABASE_ACCESS_TOKEN
+export SUPABASE_HOME SUPABASE_NO_KEYRING=1 SUPABASE_TELEMETRY_DISABLED=1
+exec /usr/local/bin/supabase "$@"

@@ -1,0 +1,101 @@
+#!/bin/bash
+# Install or verify the local console on an already provisioned, identified handset.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+if [[ $# != 2 || ( $1 != --check && $1 != --install ) || ! -f $2 || -L $2 ||
+      ! -O $2 || $(stat -c %a "$2") != 600 ]]; then
+    echo 'Usage: tools/phone-console --check|--install path/to/private-ssh-config' >&2
+    exit 2
+fi
+files=(tests/console-ui.py src/console/{app,console,controls,hub,screen,terminal}.py
+       src/console/{display,terminal}.c config/phone/{hub,phone-supabase,90-r8q-hub.sh,r8q-console.service})
+for f in "${files[@]}"; do [[ -f $f && ! -L $f ]]; done
+remote=$(cat <<'REMOTE'
+set -euo pipefail
+umask 077
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[[ $(id -u) == 0 && $(uname -m) == aarch64 && $(uname -r) == *-r8q-debian* ]]
+grep -Eq '(^| )r8q[.]target=G780GXXS3CVJ1( |$)' /proc/cmdline
+[[ -f /etc/r8q-id && ! -L /etc/r8q-id && ! -e /r8q ]]
+grep -Eq '^[a-f0-9]{32}$' /etc/r8q-id
+[[ $(findmnt -n -o SOURCE,FSTYPE /) == '/dev/sda36 ext4' ]]
+[[ -c /dev/dri/card0 && $(cat /sys/class/drm/card0-DSI-1/status) == connected ]]
+[[ -w /sys/class/backlight/panel0-backlight/brightness ]]
+grep -qx sec_touchscreen /sys/class/input/event*/device/name
+grep -qx qpnp_pon /sys/class/input/event*/device/name
+[[ $(id -u agent) -ge 1000 && $(id -gn agent) == agent ]]
+systemctl is-active --quiet r8q-terminal
+sudo -n -H -u agent tmux -N has-session -t =hub
+stage=$(mktemp -d /run/r8q-console.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+tar -xf - --no-same-owner --no-same-permissions
+pkg-config --atleast-version=0.3 vterm
+cc -std=c11 -fPIC -shared -Wl,-z,relro,-z,now -O2 -Wall -Wextra -Werror \
+    -fstack-protector-strong -D_FORTIFY_SOURCE=2 src/console/{display,terminal}.c \
+    -o console.so $(pkg-config --cflags --libs libdrm vterm)
+python3 -I -B -c 'import PIL, zoneinfo; zoneinfo.ZoneInfo("America/Sao_Paulo")'
+python3 -I -m py_compile src/console/*.py
+for font in DejaVuSans{,Mono}{,-Bold}; do
+    test -f "/usr/share/fonts/truetype/dejavu/$font.ttf"
+done
+systemd-analyze verify config/phone/r8q-console.service
+base=/usr/local/lib/r8q
+unit=/etc/systemd/system/r8q-console.service
+[[ ! -L $base ]]
+if [[ $1 == --install ]]; then
+    # Exercise the staged renderer without opening devices or changing live files.
+    chmod 0711 "$stage"
+    install -d -m 0755 "$stage/ui"
+    install -m 0644 console.so src/console/*.py "$stage/ui"
+    sudo -n -H -u agent python3 -I -B - "$stage/ui" <tests/console-ui.py
+    [[ $(cat /sys/class/power_supply/battery/health) == Good ]]
+    [[ $(cat /sys/class/power_supply/battery/temp) -lt 400 ]]
+    for f in /usr/local/bin/{hub,sb1,sb2} /etc/profile.d/90-r8q-hub.sh "$unit"; do
+        [[ ! -L $f ]]
+        if [[ -e $f && ! -e $base/hub.py ]]; then
+            echo "Existing installation at $f. Review before installing." >&2
+            exit 1
+        fi
+    done
+    install -d -o root -g root -m0755 "$base"
+fi
+deploy() {
+    local src=$1 dest=$2 mode=$3
+    if [[ $action == --install ]]; then
+        install -o root -g root -m "$mode" "$src" "$dest.new"
+        mv -fT "$dest.new" "$dest"
+    fi
+    [[ ! -L $dest && $(stat -c %u:%g:%a "$dest") == "0:0:$mode" ]]
+    cmp "$src" "$dest"
+}
+action=$1
+for f in console.so src/console/*.py; do
+    deploy "$f" "$base/${f##*/}" 644
+done
+deploy config/phone/hub /usr/local/bin/hub 755
+for n in 1 2; do deploy config/phone/phone-supabase "/usr/local/bin/sb$n" 755; done
+deploy config/phone/r8q-console.service "$unit" 644
+deploy config/phone/90-r8q-hub.sh /etc/profile.d/90-r8q-hub.sh 644
+sudo -n -H -u agent python3 -I -B - "$base" <tests/console-ui.py
+if [[ $action == --install ]]; then
+    systemctl daemon-reload
+    systemctl enable r8q-console
+    systemctl restart r8q-console
+    sleep 3
+fi
+systemctl is-enabled --quiet r8q-console
+for service in r8q-console r8q-terminal ssh; do
+    systemctl is-active --quiet "$service"
+done
+[[ $(systemctl show r8q-console -p NRestarts --value) == 0 ]]
+sudo -n -H -u operator /usr/local/bin/hub list | wc -l
+echo 'Installed files verified. Console, tmux and SSH are active.'
+REMOTE
+)
+printf -v command 'sudo -n bash -c %q phone-console %q' "$remote" "$1"
+tar -cf - "${files[@]}" | ssh -F "$2" -T -o BatchMode=yes -o IdentitiesOnly=yes \
+    -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=15 \
+    operator@r8q-debian "$command"

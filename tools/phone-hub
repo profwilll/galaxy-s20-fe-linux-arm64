@@ -1,0 +1,26 @@
+#!/bin/sh
+# Optional shortcut on a trusted workstation. No key material is copied.
+set -eu
+profile=${R8Q_SSH_CONFIG:-"$HOME/Projetos/galaxy-s20-fe-linux-arm64/.local/physical/ssh.conf"}
+if ! [ -f "$profile" ] || [ -L "$profile" ] ||
+   [ "$(stat -c %u:%a "$profile")" != "$(id -u):600" ]; then
+    echo 'Verifique o perfil SSH privado em R8Q_SSH_CONFIG.' >&2
+    exit 1
+fi
+[ "$#" -le 1 ] || exit 2
+case "${1:-hub}" in
+    hub) set -- hub ;;
+    pin) set -- hub pin ;;
+    supabase|supabase1) set -- hub supabase 1 ;;
+    supabase2) set -- hub supabase 2 ;;
+    list) set -- hub list ;;
+    status) set -- r8q-status ;;
+    ssh) set -- bash -i ;;
+    *) echo 's20 [pin | supabase | supabase2 | list | status | ssh]' >&2; exit 2 ;;
+esac
+tty=-T
+if [ -t 0 ] && [ -t 1 ]; then tty=-tt; fi
+exec ssh -F "$profile" "$tty" -o BatchMode=yes -o IdentitiesOnly=yes \
+    -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=15 \
+    -o ServerAliveInterval=30 -o ServerAliveCountMax=3 operator@r8q-debian "$@"
